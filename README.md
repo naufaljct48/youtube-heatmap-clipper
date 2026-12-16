@@ -1,298 +1,135 @@
-# YouTube Heatmap Clipper 🎬
+# YouTube Heatmap Clipper
 
-🇮🇩 **Bahasa Indonesia** | [🇺🇸 English](README_EN.md)
+**Bahasa Indonesia** · [English](README_EN.md)
 
-Web app buat ngambil momen paling “rame” dari video YouTube lewat data Most Replayed (heatmap), terus otomatis jadiin clip vertikal yang siap buat Shorts/Reels/TikTok — lengkap dengan opsi subtitle AI.
+Temukan bagian video YouTube yang paling sering diputar ulang, sesuaikan potongannya, lalu ekspor hingga **30 klip** sekaligus. Untuk video di komputer, pilih rentangnya langsung di timeline. Pemrosesan berjalan lokal tanpa API key.
 
-Ini versi web dari proyek original: https://github.com/0xACAB666/yt-heatmap-clipper (yang CLI-nya galak, yang web-nya lebih “manusiawi”).
+[Mulai](#mulai-di-windows) · [Pilih klip](#pilih-klip) · [Subtitle](#subtitle) · [Hasil ekspor](#hasil-ekspor) · [CLI](#cli) · [Kendala umum](#kendala-umum)
 
-## Preview
+![Studio dengan timeline, dua klip terpilih, dan pengaturan ekspor vertikal](images/studio.png)
 
-|                            |                            |
-| -------------------------- | -------------------------- |
-| ![Preview 1](images/1.png) | ![Preview 2](images/2.png) |
-| ![Preview 3](images/3.png) | ![Preview 4](images/4.png) |
-| ![Preview 5](images/5.png) |                            |
+## Mulai di Windows
 
-## Fitur
-
-### Core Features
-
-- Scans YouTube videos (URL)
-- Extracts YouTube Most Replayed (heatmap) segments
-- Automatically selects high-engagement moments
-- Configurable pre and post padding for each clip
-- Outputs 9:16 vertical video format (720x1280)
-- No YouTube API key required
-- Supports standard YouTube videos and Shorts
-
-### Advanced Features
-
-- 3 Crop Modes:
-  - Default: Center crop from original video
-  - Split Left: Top = center content, Bottom = bottom-left (facecam)
-  - Split Right: Top = center content, Bottom = bottom-right (facecam)
-- AI Auto Subtitle (Faster-Whisper):
-  - 4-5x faster than standard Whisper
-  - Support for Indonesian language (and 99+ languages)
-  - Multiple model sizes: tiny, base, small, medium, large
-  - Automatic transcription and subtitle burning
-  - Customizable subtitle style
-
-### Web UI Extras
-
-- Web UI (tanpa CLI) buat scan + clip
-- Preview metadata video (judul, channel, durasi, thumbnail)
-- Scan Most Replayed → list segments + preview per segment
-- Select segments (multi select) + tombol Create Selected Clip
-- Custom start/end (manual) buat potong satu range
-- Output ratio: 9:16, 1:1, 16:9, original
-- Subtitle (opsional):
-  - Faster-Whisper model selection (tiny → large-v3)
-  - Pilih font (Plus Jakarta Sans / Roboto / Montserrat / Arial / Custom)
-  - Pilih lokasi subtitle (Bottom / Centered)
-  - Fonts dir support (folder fonts berisi .ttf/.otf)
-
-## Requirements
-
-- Python 3.8+ (Python 3.11 recommended)
-- **FFmpeg (REQUIRED)**
-- Internet connection
-- Optional: `faster-whisper` (kalau subtitle ON)
-
-## Cara Pakai (Paling Gampang)
-
-Cukup double-click file **`start.bat`**.
-Script ini bakal otomatis:
-
-1. Cek & Install requirements
-2. Bikin environment Python yang aman
-3. Cek FFmpeg
-4. Jalanin aplikasi web
-
-## Install (Manual)
+Siapkan **Python 3.11** dan Git. Untuk YouTube, pasang juga **Node.js atau Deno**. Buka PowerShell dan jalankan perintah berikut.
 
 ```powershell
-python -m pip install -r requirements.txt
-python -m pip install faster-whisper
+git clone https://github.com/naufaljct48/youtube-heatmap-clipper.git
+cd youtube-heatmap-clipper
+.\update-ffmpeg.ps1
+.\start.bat
 ```
 
-Kalau nggak butuh subtitle, skip `faster-whisper`.
+- **Sudah punya FFmpeg?** Lewati `update-ffmpeg.ps1` jika `ffmpeg` dan `ffprobe` tersedia di PATH. Gunakan build dengan libx264, AAC dan libass. Skrip Windows x64 memasang versi 9.1 di `.cache/ffmpeg/` setelah memeriksa SHA-256. Aplikasi mengutamakan versi lokal ini.
+- **Untuk pemakaian berikutnya**, klik dua kali `start.bat`. Launcher membuat atau memakai ulang `venv`, memasang dependensi utama, dan mencoba memasang Faster-Whisper. Instalasi awal memerlukan internet.
+- Buka [Studio](http://127.0.0.1:5000/). Biarkan terminal terbuka selama aplikasi berjalan.
 
-## Run Web App
+**Coba tanpa URL.** Demo *Alpine Sunset* memakai video tanpa suara dan heatmap simulasi. Klik **Ekspor 1 klip**, lalu putar hasilnya di **Riwayat**. Untuk membuat dua klip seperti pada gambar, klik **Tambah klip** sebelum ekspor dan ubah judul masing-masing dengan ikon pensil.
+
+<details>
+<summary>Instalasi manual, macOS, Linux, dan opsi launcher</summary>
+
+Dari folder proyek, jalankan perintah berikut. Di macOS atau Linux, gunakan `python3` untuk membuat environment dan ganti `.\venv\Scripts\python.exe` dengan `./venv/bin/python`. Pasang FFmpeg dan ffprobe melalui pengelola paket sistem.
 
 ```powershell
-python webapp.py
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -U -r requirements.txt
+# Opsional, hanya untuk transkripsi Whisper
+.\venv\Scripts\python.exe -m pip install -U -r requirements-subtitles.txt
+.\venv\Scripts\python.exe run.py --check
+.\venv\Scripts\python.exe webapp.py
 ```
 
-Buka:
+Untuk mengubah perilaku `start.bat`, atur variabel berikut di PowerShell sebelum menjalankan launcher. Pengaturan berlaku di sesi terminal tersebut.
 
-- http://127.0.0.1:5000/
+| Variabel | Efek |
+| --- | --- |
+| `$env:YHC_SKIP_WHISPER='1'` | Lewati pemasangan Whisper. Subtitle YouTube dan impor SRT tetap tersedia. |
+| `$env:YHC_UPDATE='1'` | Perbarui paket di `venv`, termasuk yt-dlp. |
+| `$env:YHC_CHECK_ONLY='1'` | Jalankan persiapan dan pemeriksaan tanpa membuka server. |
 
-## Cara Pakai (Web)
+</details>
 
-1. Tempel YouTube URL → otomatis muncul preview
-2. Mode:
-   - Scan heatmap: klik Scan Heatmap → pilih segment → Create Selected Clip
-   - Custom: isi Start/End → Buat Clip
-3. Set Ratio, Crop, Padding, Subtitle (opsional)
-4. Progress panel bakal nampilin output + tombol Play/Download
+## Pilih klip
 
-## Run CLI (opsional)
+1. **Masukkan video.** Tempel tautan YouTube dan klik **Analisis video**, atau pilih **Video lokal**. Untuk file lokal, gunakan format yang bisa diputar browser, sebaiknya MP4 H.264/AAC di bawah 2 GiB. Browser mengirim salinan ke server lokal saat ekspor. Aplikasi menghapus salinan sementara setelah pemrosesan.
+2. **Baca daftar klip.** Judul berasal dari chapter atau kalimat subtitle. Studio mengambil subtitle YouTube yang tersedia setelah analisis, meskipun subtitle ekspor dimatikan. Klik pensil untuk mengganti judul. Kosongkan kolom untuk memulihkan usulan.
+3. **Atur batas waktu.** Seret area hijau atau ujungnya. Tombol panah menggeser ujung yang aktif 0,1 detik, atau 1 detik dengan Shift. Kolom waktu menerima detik desimal, `MM:SS` dan `HH:MM:SS`. Durasi minimal satu detik.
+4. **Pilih hasil.** Centang klip yang diinginkan. Pilih rasio 9:16, 4:5, 1:1, 16:9 atau **Asli**. Selain rasio asli, sisi pendek bisa 720 atau 1080 piksel. Aktifkan **Normalisasi audio** bila perlu untuk menargetkan −16 LUFS.
+
+### Arti skor putar ulang
+
+**100/100** menandai puncak *Most Replayed* pada video itu. Angka 89 menunjukkan intensitas relatif terhadap puncak tersebut. Skor ini tidak mengukur persentase penonton atau peluang viral.
+
+Studio memilih bagian dengan skor minimal 40/100 dari yang tertinggi, menghindari rentang yang tumpang tindih dan membatasi setiap saran hingga 60 detik. Jika tidak ada yang memenuhi syarat, Studio memakai awal chapter atau menyediakan pilihan manual. Setelah mengubah **Pengaturan heatmap**, klik **Analisis video** lagi. Rentang yang sudah diedit diekspor tanpa tambahan waktu baru.
+
+### Ikuti pembicara
+
+Untuk 9:16, 4:5 dan 1:1, Studio memilih **Ikuti pembicara · YuNet** secara otomatis saat memuat video YouTube atau lokal. Pelacakan berlangsung **saat ekspor**. Pemutar YouTube menampilkan sumber dengan batas detik bulat. Pratinjau rasio tersedia untuk demo dan file lokal pada tata letak statis.
+
+OpenCV YuNet menggunakan posisi wajah dan gerakan mulut untuk memperkirakan siapa yang berbicara. Crop mengikuti gerakan dan berpindah saat kamera berganti. Grup yang terlalu lebar tampil utuh dengan latar blur. Jika tidak ada wajah, aplikasi memakai potong tengah. Saat beberapa orang bicara bersamaan, periksa hasil di Riwayat atau pilih tata letak tetap.
+
+## Subtitle
+
+Aktifkan **Subtitle otomatis** dan pilih bahasa percakapan. Mode otomatis mencoba subtitle kreator sesuai bahasa, lalu trek otomatis bahasa asli YouTube. Jika keduanya tidak tersedia, aplikasi mencoba Whisper lokal.
+
+| Sumber | Cara pakai |
+| --- | --- |
+| YouTube | Pilih **Periksa transkrip** untuk membaca dan mengoreksi baris sebelum ekspor. |
+| Impor SRT | Gunakan UTF-8, maksimal 2 MB, waktu sesuai **video sumber**, tanpa rentang yang tumpang tindih. |
+| Whisper | Model berjalan di CPU saat ekspor. Model bawaan `small` diunduh saat pertama dipakai. Masukkan nama dan istilah khusus sebagai petunjuk transkripsi. |
+
+Di editor transkrip, waktu dihitung dari awal **masing-masing klip**. Kosongkan baris untuk menghapus teks, lalu pilih **Terapkan koreksi**. Koreksi berlaku selama sesi untuk sumber, bahasa, dan rentang yang sama.
+
+Pilih **Sorot kata**, **Putih**, atau **Latar gelap**. Jika waktu per kata tidak tersedia atau jumlah kata berubah setelah diedit, teks tampil per frasa. Untuk font sendiri, simpan TTF/OTF di subfolder seperti `fonts/Brand`, lalu isi nama font dan foldernya.
+
+## Hasil ekspor
+
+[Riwayat ekspor](http://127.0.0.1:5000/#exports) menampilkan 30 pekerjaan web terbaru. Klik gambar untuk memutar MP4 final atau pilih **Perbesar**. Klip yang selesai bisa langsung ditonton saat klip berikutnya diproses.
+
+![Dua hasil ekspor dengan pratinjau video, rentang sumber, dan tombol unduh](images/exports.png)
+
+Hasil tetap tersimpan di `clips/<id>/` sampai Anda menghapusnya.
+
+| Berkas | Isi |
+| --- | --- |
+| `clip_1.mp4` | Video H.264, audio AAC jika tersedia, dan subtitle yang menyatu dengan gambar jika diaktifkan. |
+| `clip_1.srt` | Teks dan waktu relatif terhadap klip, tanpa efek visual. Mengedit SRT tidak mengubah MP4 yang sudah jadi. |
+| `job.json` | Judul klip, status, sumber subtitle dan statistik pelacakan jika tersedia. Khusus ekspor web. |
+
+## CLI
+
+Ekspor delapan detik dari demo, lalu coba tiga rekomendasi dari YouTube. Ganti URL dengan video yang ingin diproses.
 
 ```powershell
-python run.py --url "https://www.youtube.com/watch?v=VIDEO_ID" --crop default --subtitle y --whisper-model small --subtitle-font "Plus Jakarta Sans" --subtitle-fontsdir "fonts" --subtitle-location bottom --ratio 9:16
+.\venv\Scripts\python.exe run.py --file static/sample.mp4 --start 00:08 --end 00:16 --ratio 4:5 --crop fit --subtitle n
+.\venv\Scripts\python.exe run.py --url "https://youtu.be/YE7VzlLtp-4" --max-clips 3 --ratio 9:16 --crop speaker --subtitle y --language id
 ```
 
-Argumen penting:
+Untuk video lokal, berikan `--start` dan `--end`. Hasil CLI masuk ke folder tersendiri di `clips/` dan tidak muncul di Riwayat web.
 
-- `--crop`: default | split_left | split_right
-- `--ratio`: 9:16 | 1:1 | 16:9 | original
-- `--subtitle`: y | n
-- `--whisper-model`: tiny | base | small | medium | large-v3
-- `--subtitle-font`: nama font (mis. Poppins)
-- `--subtitle-fontsdir`: folder font .ttf/.otf (default: fonts)
-- `--subtitle-location`: bottom | center
+| Tujuan | Opsi |
+| --- | --- |
+| Pakai SRT sendiri | `--srt sumber.srt` |
+| Transkripsi lokal | `--subtitle y --subtitle-source whisper --whisper-model large-v3-turbo --vocabulary "Nama, istilah"` |
+| Atur tampilan | `--subtitle-style highlight --subtitle-size medium --subtitle-location bottom` |
+| Lihat semua opsi | `.\venv\Scripts\python.exe run.py --help` |
+| Jalankan tes lokal dengan FFmpeg | `.\venv\Scripts\python.exe -m unittest -v` |
 
-## Fonts
+## Kendala umum
 
-- Taruh font di folder `fonts/` (mis. `fonts/Poppins/Poppins-Regular.ttf`)
-- Isi Fonts dir jadi `fonts`
-- Pilih font dari dropdown atau Custom (isi nama family font, contoh: `Poppins`)
+| Gejala | Langkah yang bisa dicoba |
+| --- | --- |
+| FFmpeg atau ffprobe tidak ditemukan | Hentikan aplikasi, pasang kedua program, lalu jalankan `run.py --check` dengan Python dari `venv`. |
+| Unduhan per rentang macet | Pilih **Video utuh sekali** jika ruang disk cukup. Pilih **Hanya rentang terpilih** untuk menghemat kuota. |
+| YouTube gagal dimuat | Perbarui yt-dlp dan periksa Node.js atau Deno. Jika video membatasi pemutar tertanam, buka tautan YouTube di bawah pemutar. Untuk video yang meminta login, gunakan file lokal yang boleh Anda proses. |
+| Suara tidak terdeteksi | Periksa audio dan bahasa, impor SRT, atau ekspor tanpa subtitle. |
 
-## FFmpeg
+Mode unduh otomatis mencoba satu unduhan bersama jika ukuran stream yang dilaporkan memenuhi batas total 512 MiB. Untuk video di atas 15 menit, mode ini mencari minimal 720p. Jika format yang sesuai tidak tersedia, aplikasi mencoba mengunduh tiap rentang melalui FFmpeg.
 
-FFmpeg harus bisa dipanggil dari PATH. Di Windows, app juga coba auto-detect kalau FFmpeg di-install via WinGet.
+## Kredit dan lisensi
 
-**Cara install paling gampang (Windows):**
-Buka PowerShell sebagai Administrator, lalu jalankan:
+Proyek ini berawal dari [yt-heatmap-clipper](https://github.com/0xACAB666/yt-heatmap-clipper) dan memakai [lisensi MIT](LICENSE).
 
-```powershell
-winget install Gyan.FFmpeg
-```
-
-Setelah install, **RESTART** terminal atau VS Code kamu biar FFmpeg kebaca.
-
-### Whisper Model Comparison
-
-| Model        | Size   | RAM     | Speed (60s) | Accuracy  | Best For                |
-| ------------ | ------ | ------- | ----------- | --------- | ----------------------- |
-| **tiny**     | 75 MB  | ~500 MB | ~5-7s       | Good      | Quick clips, low-end PC |
-| **base**     | 142 MB | ~700 MB | ~8-10s      | Better    | General purpose         |
-| **small**    | 466 MB | ~1.5 GB | ~15-20s     | Great     | Quality content         |
-| **medium**   | 1.5 GB | ~3 GB   | ~40-50s     | Excellent | Professional work       |
-| **large-v3** | 2.9 GB | ~6 GB   | ~90-120s    | Best      | Production quality      |
-
-> **Recommendation**: Use `tiny` for speed, `small` for quality balance
-
----
-
-## Output
-
-### Video Specifications
-
-- **Format**: MP4 (H.264 video + AAC audio)
-- **Resolution**: 720x1280 (9:16 vertical)
-- **Video Codec**: libx264, CRF 26, ultrafast preset
-- **Audio Codec**: AAC, 128 kbps
-- **Subtitle**: Burned-in (if enabled), white text with black outline
-
-### File Naming
-
-```
-clips/
-├── clip_1.mp4
-├── clip_2.mp4
-└── clip_3.mp4
-```
-
-Clips are numbered based on their engagement score (highest first).
-
----
-
-## Crop Mode Visualization
-
-### Mode 1: Default (Center Crop)
-
-```
-Original Video (16:9)         Output (9:16)
-┌─────────────────────┐       ┌──────┐
-│   [   CONTENT   ]   │  -->  │CONTENT│
-└─────────────────────┘       └──────┘
-       crop center             full height
-```
-
-### Mode 2: Split Left (Facecam Bottom-Left)
-
-```
-Original Video (16:9)                Output (9:16)
-┌─────────────────────────┐         ┌──────────┐
-│                         │         │  GAME    │ 960px
-│       GAME AREA         │   -->   │ CONTENT  │
-│  [👤]                   │         ├──────────┤
-└─────────────────────────┘         │ 👤 FACE  │ 350px
-    facecam bottom-left             └──────────┘
-```
-
-### Mode 3: Split Right (Facecam Bottom-Right)
-
-```
-Original Video (16:9)                Output (9:16)
-┌─────────────────────────┐         ┌──────────┐
-│                         │         │  GAME    │ 960px
-│       GAME AREA         │   -->   │ CONTENT  │
-│                   [👤]  │         ├──────────┤
-└─────────────────────────┘         │ FACE 👤  │ 350px
-    facecam bottom-right            └──────────┘
-```
-
----
-
-## Troubleshooting
-
-### FFmpeg not found
-
-```bash
-# Windows: Download from https://ffmpeg.org/download.html
-# Add to PATH or place ffmpeg.exe in script directory
-
-# macOS:
-brew install ffmpeg
-
-# Linux:
-sudo apt install ffmpeg
-```
-
-### No high-engagement segments found
-
-- Video might not have "Most Replayed" data yet (needs views/engagement)
-- Try lowering `MIN_SCORE` (e.g., from 0.40 to 0.30)
-- Check if video URL is correct
-
-### Subtitle generation fails
-
-- Ensure internet connection for first-time model download
-- Check available RAM (whisper needs ~500MB-2GB depending on model)
-- Try smaller model: change `WHISPER_MODEL` from `small` to `tiny`
-
-### Slow transcription
-
-- Use smaller model (`tiny` instead of `small`)
-- Faster-Whisper is already 4-5x faster than standard Whisper
-- Consider upgrading RAM or using GPU version
-
-### Video download fails
-
-- Check internet connection
-- Verify YouTube URL is accessible
-- Some videos might be region-locked or have restrictions
-- Try updating yt-dlp: `pip install -U yt-dlp`
-
----
-
-## Tips & Best Practices
-
-### For Gaming Content
-
-- Use **Split Right** or **Split Left** mode (facecam in corner)
-- Keep `PADDING = 10` for context before/after action
-- Use `small` or `base` model for accurate gaming terminology
-
-### For Tutorial/Vlog Content
-
-- Use **Default** center crop mode
-- Increase `MAX_DURATION = 90` for longer explanations
-- Enable subtitles with `tiny` model for fast processing
-
-### For Fast-Paced Content
-
-- Reduce `PADDING = 5` to keep clips tight
-- Increase `MIN_SCORE = 0.50` for only peak moments
-- Use `tiny` model to match quick content style
-
-### Subtitle Customization
-
-Edit line ~368 in `run.py` to customize subtitle style:
-
-```python
-# Current style (white text, black outline):
-BorderStyle=1,Outline=3,Shadow=2,MarginV=30
-
-# Large text:
-FontSize=28,Outline=4
-
-# Position higher (avoid facecam):
-MarginV=400
-
-# Different color (yellow):
-PrimaryColour=&H00FFFF
-```
-
----
-
-## Contributing
-
-Contributions are welcome! Feel free to:
-
-- Report bugs
-- Suggest features
+- [AutoClip](https://github.com/zhouxiaoka/autoclip/tree/880128148ead635125f2a77a1ee71a899b8bd1d0/backend/services/studio/framing_parts) menjadi dasar adaptasi pelacakan di `autoframe/`. Lihat [lisensi AutoClip](autoframe/LICENSE-AutoClip.txt) dan [lisensi model YuNet](autoframe/face_detection_yunet-LICENSE.txt).
+- [OpenMotion](https://github.com/nexu-io/openmotion) dan [ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) menjadi referensi untuk penyuntingan transkrip, subtitle dan pemrosesan media.
+- Aplikasi memuat [ikon Tabler](static/tabler-LICENSE.txt) dan [font](fonts/) dari folder proyek.

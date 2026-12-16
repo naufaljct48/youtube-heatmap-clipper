@@ -1,222 +1,253 @@
+{% macro icon(name) -%}
+<svg class="icon {{ name }}" aria-hidden="true"><use href="/static/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
 <!doctype html>
 <html lang="id">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>YouTube Heatmap Clipper</title>
-    <link rel="stylesheet" href="/static/style.css" />
-  </head>
-  <body>
-    <div id="topProgressWrap" class="topProgressWrap hide" aria-hidden="true">
-      <div class="topProgressBar">
-        <div id="topProgressBar" class="topProgressFill"></div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <title>YouTube Heatmap Clipper</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><b>{{icon('waveform')}}</b>Heatmap Clipper</div>
+  <nav>
+    <button aria-pressed="true" id="studio">{{icon('movie')}} Studio</button>
+    <button aria-pressed="false" id="history">{{icon('history')}} <span data-en="Exports">Riwayat</span><i hidden id="pending"></i></button>
+  </nav>
+  <div class="tools">
+    <span id="health" class="health"></span>
+    <button id="lang" aria-label="Switch language">{{icon('language')}} <span>ID</span></button>
+    <a href="https://github.com/naufaljct48/youtube-heatmap-clipper" target="_blank" rel="noreferrer" aria-label="GitHub">{{icon('brand-github')}}</a>
+  </div>
+</div></header>
+<main class="wrap">
+  <div id="editor">
+    <form id="source">
+      <div class="urlbox">
+        {{icon('brand-youtube-filled')}}
+        <input id="url" type="text" inputmode="url" autocomplete="off" aria-label="YouTube URL" required>
+        <button type="button" id="paste">{{icon('clipboard')}}<span data-en="Paste">Tempel</span></button>
       </div>
-      <div id="topProgressText" class="topProgressText"></div>
-    </div>
-    <div class="bg"></div>
-    <main class="wrap">
-      <header class="top">
-        <div class="topLeft">
-          <div class="title">YouTube Heatmap Clipper</div>
-          <div class="sub" data-i18n="top.tagline">Scan Most Replayed, potong otomatis, subtitle rapi.</div>
-        </div>
-        <div class="topRight">
-          <div class="langSwitch" role="group" aria-label="Language">
-            <button id="langId" class="langBtn isActive" type="button" aria-label="Bahasa Indonesia" title="Bahasa Indonesia">
-              <svg class="flag" viewBox="0 0 36 24" aria-hidden="true">
-                <path d="M0 0h36v12H0z" fill="#CE1126"></path>
-                <path d="M0 12h36v12H0z" fill="#FFFFFF"></path>
-              </svg>
-              <span>ID</span>
-            </button>
-            <button id="langEn" class="langBtn" type="button" aria-label="English" title="English">
-              <svg class="flag" viewBox="0 0 36 24" aria-hidden="true">
-                <path d="M0 0h36v24H0z" fill="#012169"></path>
-                <path d="M0 0l36 24M36 0L0 24" stroke="#FFF" stroke-width="6"></path>
-                <path d="M0 0l36 24M36 0L0 24" stroke="#C8102E" stroke-width="3"></path>
-                <path d="M18 0v24M0 12h36" stroke="#FFF" stroke-width="10"></path>
-                <path d="M18 0v24M0 12h36" stroke="#C8102E" stroke-width="6"></path>
-              </svg>
-              <span>EN</span>
-            </button>
+      <button class="primary" id="scan"><span data-en="Analyze video">Analisis video</span>{{icon('arrow-right')}}</button>
+      <span class="or" data-en="or">atau</span>
+      <button type="button" id="upload">{{icon('upload')}}<span data-en="Local video">Video lokal</span></button>
+      <input type="file" id="file" accept="video/mp4,video/webm,video/quicktime,.mkv" hidden>
+    </form>
+    <details id="scanopts" hidden>
+      <summary>{{icon('adjustments-horizontal')}} <span data-en="Heatmap settings">Pengaturan heatmap</span>{{icon('chevron-down')}}</summary>
+      <div class="pair">
+        <label><span data-en="Padding per side (s)">Tambahan tiap sisi (d)</span><input type="number" id="padding" min="0" max="30" value="10" form="source"></label>
+        <label><span data-en="Max clips">Maks. klip</span><input type="number" id="max_clips" min="1" max="30" value="6" form="source"></label>
+      </div>
+      <label><span data-en="Download method">Metode unduh</span>
+        <select id="download_mode">
+          <option value="auto" data-en="Auto · full source up to 512 MiB or sections">Otomatis · utuh hingga 512 MiB atau per klip</option>
+          <option value="full" data-en="Full source once (uses more disk space)">Video utuh sekali (butuh ruang lebih)</option>
+          <option value="sections" data-en="Selected sections only">Hanya rentang terpilih</option>
+        </select>
+      </label>
+    </details>
+    <div id="notice" hidden role="alert"></div>
+    <div class="workspace">
+      <div class="left">
+        <section class="monitor panel">
+          <div id="stage">
+            <video id="player" src="/static/sample.mp4" playsinline preload="auto" aria-label="Video"></video>
+            <canvas id="framed" hidden></canvas>
+            <div id="yt" hidden></div>
+            <div class="caption"><span id="badge">Demo</span><strong id="title">Alpine Sunset</strong></div>
+            <button id="compare" aria-pressed="false">{{icon('movie')}}<span data-en="Framing preview">Pratinjau rasio</span></button>
+            <button id="bigplay" aria-label="Play">{{icon('player-play')}}</button>
           </div>
-          <a class="ghLink" href="https://github.com/naufaljct48" target="_blank" rel="noreferrer">
-            <svg class="ghIcon" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"></path>
-            </svg>
-            <span>NaufalJCT48</span>
-          </a>
-        </div>
-      </header>
-
-      <section class="card">
-        <div id="preview" class="preview hide">
-          <div class="thumb">
-            <img id="thumbImg" alt="" />
+          <div class="playbar">
+            <div class="time"><span id="position">00:00</span><span>/</span><span id="total"></span></div>
+            <div class="transport">
+              <button id="back" aria-label="Start">{{icon('player-skip-back')}}</button>
+              <button id="play" aria-label="Play / Pause">{{icon('player-play')}}{{icon('player-pause')}}</button>
+              <button id="forward" aria-label="End">{{icon('player-skip-forward')}}</button>
+            </div>
+            <div class="right">
+              <a id="watch" hidden target="_blank" rel="noreferrer">YouTube {{icon('arrow-up-right')}}</a>
+              <button id="mute" aria-label="Mute">{{icon('volume')}}{{icon('volume-off')}}</button>
+              <button id="full" aria-label="Fullscreen">{{icon('maximize')}}</button>
+            </div>
           </div>
-          <div class="pvMeta">
-            <div id="pvTitle" class="pvTitle"></div>
-            <div id="pvSub" class="pvSub"></div>
+          <div class="timeline">
+            <div class="line">
+              <h2>{{icon('waveform')}}<span id="chartTitle">Heatmap</span></h2>
+              <span id="hint"></span>
+            </div>
+            <div id="track">
+              <div id="bars"></div>
+              <div id="range"></div>
+              <button id="inPoint" class="handle" aria-label="In" role="slider" aria-valuemin="0"></button>
+              <button id="outPoint" class="handle" aria-label="Out" role="slider" aria-valuemin="0"></button>
+              <div id="cursor"></div>
+            </div>
+            <div id="ticks"></div>
+            <div class="timings">
+              <label><span data-en="Start">Mulai</span><input id="start" spellcheck="false"></label>
+              <label><span data-en="End">Akhir</span><input id="end" spellcheck="false"></label>
+              <span class="duration">{{icon('clock')}}<b id="duration"></b></span>
+              <button id="add">{{icon('plus')}}<span data-en="Add clip">Tambah klip</span></button>
+            </div>
           </div>
-        </div>
-
-        <div class="row">
-          <label class="label" data-i18n="label.url">YouTube URL</label>
-          <input id="url" class="input" placeholder="https://www.youtube.com/watch?v=..." data-i18n-placeholder="ph.url" />
-          <div class="help" data-i18n="help.url">Tempel link video/shorts. Nanti keluar preview.</div>
-        </div>
-
-        <div class="grid2">
-          <div class="row">
-            <label class="label" data-i18n="label.mode">Mode</label>
-            <select id="mode" class="input">
-              <option value="heatmap" data-i18n="opt.mode.heatmap">Scan heatmap (Most Replayed)</option>
-              <option value="custom" data-i18n="opt.mode.custom">Custom start/end (manual)</option>
-            </select>
-            <div class="help" data-i18n="help.mode">Scan = cari momen paling rame. Custom = potong dari waktu yang kamu tentuin.</div>
+        </section>
+        <section class="panel list">
+          <div class="line">
+            <h2>{{icon('stack-2')}}<span data-en="Clip list">Daftar klip</span><small id="count"></small></h2>
+            <button id="all"></button>
           </div>
-          <div class="row">
-            <label class="label" data-i18n="label.ratio">Ratio</label>
-            <select id="ratio" class="input">
-              <option value="9:16" selected data-i18n="opt.ratio.9_16">9:16 (Shorts)</option>
-              <option value="1:1">1:1</option>
-              <option value="16:9">16:9</option>
-              <option value="original" data-i18n="opt.ratio.original">Original</option>
-            </select>
-            <div class="help" data-i18n="help.ratio">Pilih bentuk output video. 9:16 buat Shorts/Reels/TikTok.</div>
+          <p id="scoreHint" hidden data-en="Replay scores are relative to this video. Its most replayed section scores 100.">Skor putar ulang tertinggi di video ini adalah 100. Makin tinggi, makin sering bagian itu diputar ulang.</p>
+          <p id="listStatus" hidden role="status"></p>
+          <div id="clips"></div>
+          <template id="clipTools">{{icon('pencil')}}{{icon('x')}}</template>
+        </section>
+      </div>
+      <form class="panel" id="config">
+        <h2>{{icon('adjustments-horizontal')}}<span data-en="Export settings">Pengaturan ekspor</span></h2>
+        <fieldset>
+          <legend data-en="Aspect ratio">Rasio video</legend>
+          <div class="ratios">
+            {% for ratio, w, h in [('9:16',12,21), ('4:5',16,20), ('1:1',18,18), ('16:9',23,14), ('original',0,0)] %}
+            <label><input type="radio" value="{{ratio}}" name="ratio" {% if loop.first %}checked{% endif %}>
+              {% if w %}<i style="width:{{w}}px;height:{{h}}px"></i>{{ratio}}
+              {% else %}{{icon('maximize')}}<span data-en="Original">Asli</span>{% endif %}
+            </label>
+            {% endfor %}
           </div>
-        </div>
-
-        <div class="grid3">
-          <div class="row">
-            <label class="label" data-i18n="label.crop">Crop</label>
-            <select id="crop" class="input">
-              <option value="default" selected data-i18n="opt.crop.default">Default</option>
-              <option value="split_left" data-i18n="opt.crop.split_left">Split Left</option>
-              <option value="split_right" data-i18n="opt.crop.split_right">Split Right</option>
-            </select>
-            <div class="help" data-i18n="help.crop">Split itu buat gaming: atas gameplay, bawah facecam.</div>
-          </div>
-          <div class="row">
-            <label class="label" data-i18n="label.padding">Padding (detik)</label>
-            <input id="padding" class="input" type="number" min="0" value="10" />
-            <div class="help" data-i18n="help.padding">Nambah detik sebelum & sesudah momen biar nggak “kepotong nanggung”.</div>
-          </div>
-          <div class="row">
-            <label class="label" data-i18n="label.max_clips">Max clips</label>
-            <input id="max_clips" class="input" type="number" min="1" value="6" />
-            <div class="help" data-i18n="help.max_clips">Berapa potongan yang mau dihasilkan dari heatmap.</div>
-          </div>
-        </div>
-
-        <div class="grid3">
-          <div class="row">
-            <label class="label" data-i18n="label.subtitle">Subtitle</label>
-            <select id="subtitle" class="input">
-              <option value="n" selected data-i18n="opt.no">No</option>
-              <option value="y" data-i18n="opt.yes">Yes</option>
-            </select>
-            <div class="help" data-i18n="help.subtitle">Kalau Yes, audio ditranskrip jadi teks lalu dibakar ke video.</div>
-          </div>
-          <div class="row">
-            <label class="label" data-i18n="label.whisper_model">Model (Whisper)</label>
-            <select id="whisper_model" class="input">
-              <option value="tiny">tiny</option>
-              <option value="base">base</option>
-              <option value="small" selected>small</option>
-              <option value="medium">medium</option>
-              <option value="large-v3">large-v3</option>
-            </select>
-            <div class="help" data-i18n="help.whisper_model">Ini model AI buat transkripsi suara ke teks. Makin besar makin akurat, makin berat.</div>
-          </div>
-          <div class="row">
-            <label class="label" data-i18n="label.subtitle_font">Font Subtitle</label>
-            <select id="subtitle_font_select" class="input">
-              <option value="Plus Jakarta Sans" selected>Plus Jakarta Sans</option>
-              <option value="Montserrat">Montserrat</option>
-              <option value="Roboto">Roboto</option>
-              <option value="Arial">Arial</option>
-              <option value="custom" data-i18n="opt.custom">Custom…</option>
-            </select>
-            <input id="subtitle_font_custom" class="input hide" placeholder="Nama font custom (mis. Poppins)" data-i18n-placeholder="ph.subtitle_font_custom" />
-            <div class="help" data-i18n="help.subtitle_font">Kalau font-nya ada di folder fonts, isi Fonts dir = fonts.</div>
-          </div>
-        </div>
-
-        <div class="row">
-          <label class="label" data-i18n="label.subtitle_location">Subtitle Location</label>
-          <select id="subtitle_location" class="input">
-            <option value="bottom" selected data-i18n="opt.subtitle_location.bottom">Bottom</option>
-            <option value="center" data-i18n="opt.subtitle_location.center">Centered</option>
+          <p id="platform"></p>
+        </fieldset>
+        <label><span data-en="Framing">Tata letak</span>
+          <select id="crop">
+            <option value="speaker" data-en="Follow speaker · YuNet">Ikuti pembicara · YuNet</option>
+            <option value="default" selected data-en="Center crop">Potong tengah</option>
+            <option value="fit" data-en="Fit with black bars">Utuh dengan latar hitam</option>
+            <option value="blur" data-en="Fit with blurred background">Utuh dengan latar blur</option>
+            <option value="split_left" data-en="Split · left facecam">Split · kamera kiri</option>
+            <option value="split_right" data-en="Split · right facecam">Split · kamera kanan</option>
           </select>
-          <div class="help" data-i18n="help.subtitle_location">Bottom = lebih natural buat Shorts. Centered = lebih “in your face”.</div>
-        </div>
-
-        <div class="row">
-          <label class="label" data-i18n="label.subtitle_fontsdir">Fonts dir (opsional)</label>
-          <input id="subtitle_fontsdir" class="input" value="fonts" placeholder="fonts atau C:\fonts (isi .ttf/.otf)" />
-          <div class="help" data-i18n="help.subtitle_fontsdir">Folder berisi file .ttf/.otf buat subtitle. Default: folder project <b>fonts</b>.</div>
-        </div>
-
-        <div id="customBox" class="grid2 hide">
-          <div class="row">
-            <label class="label" data-i18n="label.start">Start (detik atau mm:ss)</label>
-            <input id="start" class="input" placeholder="689 atau 11:29" data-i18n-placeholder="ph.start" />
-          </div>
-          <div class="row">
-            <label class="label" data-i18n="label.end">End (detik atau mm:ss)</label>
-            <input id="end" class="input" placeholder="742 atau 12:22" data-i18n-placeholder="ph.end" />
-          </div>
-        </div>
-
-        <div class="actions">
-          <button id="scanBtn" class="btn ghost" data-i18n="btn.scan">Scan Heatmap</button>
-          <button id="clipBtn" class="btn" data-i18n="btn.clip">Buat Clip</button>
-        </div>
-        <div class="help actionsHelp" data-i18n="help.actions">
-          Scan Heatmap = ambil daftar momen “Most Replayed”. Buat Clip = download + crop + (opsional) subtitle.
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="panelHead">
-          <div class="panelTitle" data-i18n="panel.segments">Segments</div>
-          <div class="panelRight">
-            <div class="segMetaLine">
-              <div id="segSelectedMeta" class="panelMeta"></div>
-              <div id="segMeta" class="panelMeta"></div>
+          <span id="trackingHint" hidden data-en="Tracking runs at export. Wide group shots keep the full frame.">Pelacakan berjalan saat ekspor. Adegan grup yang lebar tetap tampil utuh.</span>
+        </label>
+        <label><span data-en="Resolution">Resolusi</span>
+          <select id="resolution"><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
+        </label>
+        <div class="option">
+          <label class="switch">{{icon('subtitles')}}<span data-en="Auto captions">Subtitle otomatis</span><input type="checkbox" id="subtitle"></label>
+          <div id="subsettings" hidden>
+            <label id="sourceLabel"><span data-en="Transcript source">Sumber transkrip</span>
+              <select id="subtitle_source">
+                <option value="auto" data-en="Auto · YouTube first">Otomatis · utamakan YouTube</option>
+                <option value="youtube">YouTube</option>
+                <option value="whisper">Whisper</option>
+                <option value="srt" data-en="Import SRT">Impor SRT</option>
+              </select>
+            </label>
+            <label id="srtFile" hidden><span data-en="SRT on the source video timeline">SRT sesuai waktu video sumber</span>
+              <input id="srtUpload" type="file" accept=".srt">
+            </label>
+            <p id="transcriptNote"></p>
+            <button type="button" id="reviewCaptions" data-en="Review transcript">Periksa transkrip</button>
+            <p hidden id="editStatus" role="status"></p>
+            <div id="typeSample" aria-hidden="true">
+              <video src="/static/sample.mp4#t=9" muted playsinline preload="metadata"></video>
+              <span><span data-en="This is">Ini</span> <strong data-en="my">cerita</strong> <span data-en="story">gue</span></span>
             </div>
-            <div id="segControls" class="segControls hide">
-              <button id="segSelectAllBtn" class="btn ghost smallBtn" type="button" data-i18n="btn.select_all">Select All</button>
-              <button id="segClearBtn" class="btn ghost smallBtn" type="button" data-i18n="btn.clear">Clear</button>
-              <button id="segCreateBtn" class="btn smallBtn" type="button" data-i18n="btn.create_selected">Create Selected Clip</button>
+            <div class="pair">
+              <label><span data-en="Style">Gaya</span>
+                <select id="subtitle_style">
+                  <option value="highlight" data-en="Highlight">Sorot kata</option>
+                  <option value="clean" data-en="White">Putih</option>
+                  <option value="box" data-en="Dark box">Latar gelap</option>
+                </select>
+              </label>
+              <label><span data-en="Size">Ukuran</span>
+                <select id="subtitle_size">
+                  <option value="small" data-en="Small">Kecil</option>
+                  <option value="medium" selected data-en="Medium">Sedang</option>
+                  <option value="large" data-en="Large">Besar</option>
+                </select>
+              </label>
+              <label>Font<select id="font">
+                <option>Montserrat</option><option>Plus Jakarta Sans</option><option>Roboto</option><option>Arial</option>
+                <option value="custom" data-en="Custom">Lainnya</option>
+              </select></label>
+              <label><span data-en="Placement">Posisi</span><select id="subtitle_location"><option value="bottom" data-en="Bottom">Bawah</option><option value="center" data-en="Center">Tengah</option></select></label>
+              <label id="languageLabel"><span data-en="Language">Bahasa</span>
+                <select id="language">
+                  <option value="id">Indonesia</option><option value="auto">Auto</option><option value="en">English</option>
+                  <option value="ja">日本語</option><option value="ko">한국어</option><option value="zh">中文</option>
+                  <option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option>
+                </select>
+              </label>
+              <label id="modelLabel">Model Whisper<select id="whisper_model">
+                {% for m in ['tiny','base','small','medium','large-v3','large-v3-turbo'] %}<option {% if m=='small' %}selected{% endif %}>{{m}}</option>{% endfor %}
+              </select></label>
+            </div>
+            <div id="custom" hidden>
+              <label><span data-en="Font name">Nama font</span><input id="subtitle_font" maxlength="70"></label>
+              <label><span data-en="Folder inside fonts/">Folder di dalam fonts/</span><input id="subtitle_fontsdir" value="fonts"></label>
+            </div>
+            <div id="whisperHelp">
+              <label><span data-en="Names and terms for Whisper">Nama dan istilah untuk Whisper</span>
+                <input id="vocabulary" type="text" maxlength="400" placeholder="Nadia Omara, KHW, Wawak">
+              </label>
+              <p data-en="Whisper downloads the model on first use.">Whisper mengunduh model saat pertama dipakai.</p>
             </div>
           </div>
         </div>
-        <div id="segments" class="segments"></div>
-      </section>
-
-      <section class="panel">
-        <div class="panelHead">
-          <div class="panelTitle" data-i18n="panel.progress">Progress</div>
-          <div id="jobMeta" class="panelMeta"></div>
+        <div class="option"><label class="switch">{{icon('volume')}}<span data-en="Normalize audio">Normalisasi audio</span><input type="checkbox" id="normalize"></label></div>
+        <div class="export">
+          <div class="line"><span id="size"></span><span>MP4 · H.264</span></div>
+          <button class="primary" id="export">{{icon('scissors')}}<span></span></button>
+          <p id="note"></p>
         </div>
-        <div id="progress" class="progress"></div>
-        <div id="outputs" class="outputs"></div>
-      </section>
-    </main>
-
-    <div id="modal" class="modal hide" role="dialog" aria-modal="true">
-      <div class="modalBackdrop" id="modalBackdrop"></div>
-      <div class="modalCard">
-        <div class="modalTop">
-          <div id="modalTitle" class="modalTitle"></div>
-          <button id="modalClose" class="iconBtn" aria-label="Close">✕</button>
-        </div>
-        <div id="modalBody" class="modalBody"></div>
-      </div>
+      </form>
     </div>
-
-    <script src="/static/app.js"></script>
-  </body>
-</html>
+  </div>
+  <section hidden id="jobs">
+    <div class="line"><h1 data-en="Export history">Riwayat ekspor</h1><button id="return">{{icon('plus')}}<span data-en="New clip">Klip baru</span></button></div>
+    <p id="historyError" hidden role="alert" class="error"></p>
+    <div id="results" aria-live="polite"></div>
+    <template id="resultTemplate">
+      <div class="result">
+        <div class="previewFrame">
+          <video playsinline preload="none" controls hidden></video>
+          <button type="button" class="previewCover">
+            <span>{{icon('player-play')}}</span>
+            <b></b>
+          </button>
+        </div>
+        <div class="resultInfo"></div>
+      </div>
+    </template>
+  </section>
+</main>
+<dialog id="renameClip" aria-labelledby="renameLabel">
+  <form method="dialog">
+    <label id="renameLabel" for="clipTitle" data-en="Clip title">Judul klip</label>
+    <input id="clipTitle" maxlength="120" autocomplete="off">
+    <p data-en="Leave blank to restore the suggested title." >Kosongkan untuk memakai judul usulan.</p>
+    <div class="actions">
+      <button type="button" id="cancelTitle" data-en="Cancel">Batal</button>
+      <button class="primary" data-en="Save title">Simpan judul</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="review" aria-labelledby="reviewHeading">
+  <div class="line"><h2 id="reviewHeading" data-en="Review transcript">Periksa transkrip</h2><span id="reviewSource"></span></div>
+  <p data-en="Times are relative to each clip. Clear a line to remove it. Changes apply to this export.">Waktu dihitung dari awal tiap klip. Kosongkan baris untuk menghapusnya. Koreksi berlaku untuk ekspor ini.</p>
+  <div id="cueList"></div>
+  <div class="actions"><button id="cancelReview" data-en="Cancel">Batal</button><button class="primary" id="saveReview" data-en="Apply changes">Terapkan koreksi</button></div>
+</dialog>
+<dialog id="modal" aria-labelledby="filename">
+  <div class="line"><strong id="filename"></strong><button id="close" aria-label="Close">{{icon('x')}}</button></div>
+  <video id="output" controls playsinline></video>
+  <p class="error" id="playError" hidden role="alert"></p>
+</dialog>
+</body></html>

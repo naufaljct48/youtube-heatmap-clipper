@@ -1,676 +1,1201 @@
+"use strict";
+
 const $ = (id) => document.getElementById(id);
+const player = $("player");
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const round = (n) => Math.round(n * 1000) / 1000;
+const pct = (n) => (n / media.duration) * 100 + "%";
+const current = () => clips[active];
+const checked = () => clips.filter((c) => c.selected);
+let en = localStorage.getItem("lang") === "en";
+const t = (id, english) => (en ? english : id);
+let media,
+  clips,
+  active,
+  timer,
+  engine,
+  uploading = false,
+  busy = false;
+let stopAtEnd = false;
+let jobs = [];
+let preferredCrop;
 
-const I18N = {
-  id: {
-    "top.tagline": "Scan Most Replayed, potong otomatis, subtitle rapi.",
-    "label.url": "YouTube URL",
-    "ph.url": "https://www.youtube.com/watch?v=...",
-    "help.url": "Tempel link video/shorts. Nanti keluar preview.",
-    "label.mode": "Mode",
-    "opt.mode.heatmap": "Scan heatmap (Most Replayed)",
-    "opt.mode.custom": "Custom start/end (manual)",
-    "help.mode": "Scan = cari momen paling rame. Custom = potong dari waktu yang kamu tentuin.",
-    "label.ratio": "Ratio",
-    "opt.ratio.9_16": "9:16 (Shorts)",
-    "opt.ratio.original": "Original",
-    "help.ratio": "Pilih bentuk output video. 9:16 buat Shorts/Reels/TikTok.",
-    "label.crop": "Crop",
-    "opt.crop.default": "Default",
-    "opt.crop.split_left": "Split Left",
-    "opt.crop.split_right": "Split Right",
-    "help.crop": "Split itu buat gaming: atas gameplay, bawah facecam.",
-    "label.padding": "Padding (detik)",
-    "help.padding": "Nambah detik sebelum & sesudah momen biar nggak “kepotong nanggung”.",
-    "label.max_clips": "Max clips",
-    "help.max_clips": "Berapa potongan yang mau dihasilkan dari heatmap.",
-    "label.subtitle": "Subtitle",
-    "opt.no": "No",
-    "opt.yes": "Yes",
-    "help.subtitle": "Kalau Yes, audio ditranskrip jadi teks lalu dibakar ke video.",
-    "label.whisper_model": "Model (Whisper)",
-    "help.whisper_model": "Ini model AI buat transkripsi suara ke teks. Makin besar makin akurat, makin berat.",
-    "label.subtitle_font": "Font Subtitle",
-    "opt.custom": "Custom…",
-    "ph.subtitle_font_custom": "Nama font custom (mis. Poppins)",
-    "help.subtitle_font": "Kalau font-nya ada di folder fonts, isi Fonts dir = fonts.",
-    "label.subtitle_location": "Subtitle Location",
-    "opt.subtitle_location.bottom": "Bottom",
-    "opt.subtitle_location.center": "Centered",
-    "help.subtitle_location": "Bottom = lebih natural buat Shorts. Centered = lebih “in your face”.",
-    "label.subtitle_fontsdir": "Fonts dir (opsional)",
-    "help.subtitle_fontsdir": "Folder berisi file .ttf/.otf buat subtitle. Default: folder project <b>fonts</b>.",
-    "label.start": "Start (detik atau mm:ss)",
-    "ph.start": "689 atau 11:29",
-    "label.end": "End (detik atau mm:ss)",
-    "ph.end": "742 atau 12:22",
-    "btn.scan": "Scan Heatmap",
-    "btn.clip": "Buat Clip",
-    "help.actions": "Scan Heatmap = ambil daftar momen “Most Replayed”. Buat Clip = download + crop + (opsional) subtitle.",
-    "panel.segments": "Segments",
-    "btn.select_all": "Select All",
-    "btn.clear": "Clear",
-    "btn.create_selected": "Create Selected Clip",
-    "panel.progress": "Progress",
-    "js.modal.preview_segment": "Preview Segment",
-    "js.modal.preview_clip": "Preview Clip",
-    "js.segments.empty": "Belum ada segment. Klik Scan Heatmap dulu.",
-    "js.preview.loading": "Loading preview…",
-    "js.progress.count": "{done}/{total} selesai • {success} sukses",
-    "js.selected.count": "{count} dipilih",
-    "js.stage.download": "Download",
-    "js.stage.crop": "Crop",
-    "js.stage.subtitle": "Subtitle",
-    "js.stage.subtitle_model_load": "Load model",
-    "js.stage.subtitle_transcribe": "Transcribe",
-    "js.stage.subtitle_write": "Tulis subtitle",
-    "js.stage.burn_subtitle": "Burn subtitle",
-    "js.stage.finalize": "Finalize",
-    "js.stage.done_clip": "Selesai",
-    "js.topprogress.processing": "Processing",
-  },
-  en: {
-    "top.tagline": "Scan Most Replayed, auto cut, clean subtitles.",
-    "label.url": "YouTube URL",
-    "ph.url": "https://www.youtube.com/watch?v=...",
-    "help.url": "Paste a video/shorts link. Preview will show up.",
-    "label.mode": "Mode",
-    "opt.mode.heatmap": "Scan heatmap (Most Replayed)",
-    "opt.mode.custom": "Custom start/end (manual)",
-    "help.mode": "Scan = find the hottest moments. Custom = cut by your timestamps.",
-    "label.ratio": "Ratio",
-    "opt.ratio.9_16": "9:16 (Shorts)",
-    "opt.ratio.original": "Original",
-    "help.ratio": "Choose output aspect ratio. 9:16 is for Shorts/Reels/TikTok.",
-    "label.crop": "Crop",
-    "opt.crop.default": "Default",
-    "opt.crop.split_left": "Split Left",
-    "opt.crop.split_right": "Split Right",
-    "help.crop": "Split is for gaming: gameplay on top, facecam below.",
-    "label.padding": "Padding (seconds)",
-    "help.padding": "Adds seconds before & after, so it doesn’t cut awkwardly.",
-    "label.max_clips": "Max clips",
-    "help.max_clips": "How many clips to generate from the heatmap.",
-    "label.subtitle": "Subtitle",
-    "opt.no": "No",
-    "opt.yes": "Yes",
-    "help.subtitle": "If Yes, audio is transcribed to text and burned into the video.",
-    "label.whisper_model": "Model (Whisper)",
-    "help.whisper_model": "AI model for speech-to-text. Bigger = more accurate, heavier.",
-    "label.subtitle_font": "Subtitle Font",
-    "opt.custom": "Custom…",
-    "ph.subtitle_font_custom": "Custom font name (e.g. Poppins)",
-    "help.subtitle_font": "If the font is in fonts folder, set Fonts dir = fonts.",
-    "label.subtitle_location": "Subtitle Location",
-    "opt.subtitle_location.bottom": "Bottom",
-    "opt.subtitle_location.center": "Centered",
-    "help.subtitle_location": "Bottom looks natural for Shorts. Centered is more “in your face”.",
-    "label.subtitle_fontsdir": "Fonts dir (optional)",
-    "help.subtitle_fontsdir": "Folder containing .ttf/.otf for subtitles. Default: project <b>fonts</b> folder.",
-    "label.start": "Start (seconds or mm:ss)",
-    "ph.start": "689 or 11:29",
-    "label.end": "End (seconds or mm:ss)",
-    "ph.end": "742 or 12:22",
-    "btn.scan": "Scan Heatmap",
-    "btn.clip": "Create Clip",
-    "help.actions": "Scan Heatmap = fetch “Most Replayed” moments. Create Clip = download + crop + (optional) subtitles.",
-    "panel.segments": "Segments",
-    "btn.select_all": "Select All",
-    "btn.clear": "Clear",
-    "btn.create_selected": "Create Selected Clip",
-    "panel.progress": "Progress",
-    "js.modal.preview_segment": "Preview Segment",
-    "js.modal.preview_clip": "Preview Clip",
-    "js.segments.empty": "No segments yet. Click Scan Heatmap first.",
-    "js.preview.loading": "Loading preview…",
-    "js.progress.count": "{done}/{total} done • {success} success",
-    "js.selected.count": "{count} selected",
-    "js.stage.download": "Download",
-    "js.stage.crop": "Crop",
-    "js.stage.subtitle": "Subtitle",
-    "js.stage.subtitle_model_load": "Load model",
-    "js.stage.subtitle_transcribe": "Transcribe",
-    "js.stage.subtitle_write": "Write subtitles",
-    "js.stage.burn_subtitle": "Burn subtitles",
-    "js.stage.finalize": "Finalize",
-    "js.stage.done_clip": "Done",
-    "js.topprogress.processing": "Processing",
-  },
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function notify(message = "") {
+  $("notice").hidden = !message;
+  $("notice").textContent = message;
+  if (message) $("notice").scrollIntoView({ block: "nearest" });
+}
+function time(value, precise = false) {
+  const ms = Math.round(value * 1000);
+  const sec = Math.floor(ms / 1000);
+  const parts = [Math.floor(sec / 60) % 60, sec % 60];
+  if (sec >= 3600) parts.unshift(Math.floor(sec / 3600));
+  return (
+    parts.map((n) => String(n).padStart(2, "0")).join(":") +
+    (precise && ms % 1000 ? ((ms % 1000) / 1000).toFixed(3).slice(1).replace(/0+$/, "") : "")
+  );
+}
+function parseTime(value) {
+  if (!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(value.trim())) return NaN;
+  return value
+    .trim()
+    .split(":")
+    .map(Number)
+    .reduce((sum, n) => (n < 60 ? sum * 60 + n : NaN));
+}
+async function api(path, data) {
+  const form = data instanceof FormData;
+  const response = await fetch(
+    "/api/" + path,
+    data
+      ? {
+          method: "POST",
+          headers: form ? { "X-Clipper": "studio" } : { "Content-Type": "application/json" },
+          body: form ? data : JSON.stringify(data),
+        }
+      : {},
+  );
+  const result = await response.json();
+  if (!result.ok && path !== "health") throw new Error(result.error || response.statusText);
+  return result;
+}
+
+function translate() {
+  document.documentElement.lang = en ? "en" : "id";
+  $("lang").querySelector("span").textContent = en ? "EN" : "ID";
+  document.querySelectorAll("[data-en]").forEach((node) => {
+    node.dataset.id ??= node.textContent;
+    node.textContent = en ? node.dataset.en : node.dataset.id;
+  });
+  $("url").placeholder = t(
+    "Tempel tautan video YouTube di sini",
+    "Paste a YouTube video link here",
+  );
+  $("health").textContent = engine?.error || t("Mesin lokal", "Local engine");
+  $("health").classList.toggle("fail", !!engine?.error);
+  if (media) {
+    labels();
+    drawList();
+    configure();
+  }
+  if (!$("jobs").hidden) showJobs();
+}
+$("lang").onclick = () => {
+  en = !en;
+  localStorage.setItem("lang", en ? "en" : "id");
+  translate();
 };
 
-let currentLang = "id";
-
-function t(key, vars) {
-  const base = I18N[currentLang] || I18N.id;
-  const fallback = I18N.id || {};
-  let s = base[key] ?? fallback[key] ?? key;
-  if (vars && typeof s === "string") {
-    Object.entries(vars).forEach(([k, v]) => {
-      s = s.replaceAll(`{${k}}`, String(v));
+// Each suggestion becomes an editable, exact export interval.
+function load(info, segments = []) {
+  player.pause();
+  stopAtEnd = false;
+  if (media?.file) URL.revokeObjectURL(media.src);
+  media = info;
+  $("srtUpload").value = "";
+  $("subtitle_source").value = info.id ? "auto" : "whisper";
+  for (const option of $("subtitle_source").options)
+    option.disabled = !info.id && ["auto", "youtube"].includes(option.value);
+  active = 0;
+  const youtube = !!media.id;
+  $("yt").hidden = !youtube;
+  $("watch").hidden = !youtube;
+  $("yt").replaceChildren();
+  $("stage").classList.toggle("demo", !!info.demo);
+  $("compare").setAttribute("aria-pressed", "false");
+  document.querySelector(".caption").hidden = false;
+  $("bigplay").hidden = false;
+  player.hidden = youtube;
+  $("play").hidden =
+    $("mute").hidden =
+    $("back").hidden =
+    $("forward").hidden =
+    $("full").hidden =
+      youtube;
+  $("title").textContent = [info.title, info.uploader].filter(Boolean).join(" · ");
+  $("total").textContent = time(info.duration);
+  $("subtitle").disabled = $("normalize").disabled = !!info.demo;
+  if (info.demo) $("subtitle").checked = $("normalize").checked = false;
+  if (youtube) {
+    const img = element("img");
+    img.alt = "";
+    img.onerror = () => {
+      if (!img.src.endsWith("hqdefault.jpg")) img.src = info.thumbnail;
+      else img.style.display = "none";
+    };
+    img.src = "https://i.ytimg.com/vi/" + info.id + "/maxresdefault.jpg";
+    $("yt").append(img);
+  } else {
+    player.src = info.src;
+  }
+  clips = segments.map((seg) => ({
+    ...seg,
+    start: round(seg.start),
+    end: round(Math.min(info.duration, seg.start + seg.duration)),
+    selected: true,
+  }));
+  if (!clips.length) clips.push({ start: 0, end: Math.min(info.duration, 30), selected: true });
+  const bars = $("bars");
+  bars.replaceChildren();
+  for (const point of info.heatmap) {
+    const bar = element("i");
+    bar.style.height = Math.max(4, point.score * 100) + "%";
+    bar.style.flexGrow = point.end - point.start;
+    bar.dataset.center = (point.start + point.end) / 2;
+    bars.append(bar);
+  }
+  $("ticks").replaceChildren(
+    ...Array.from({ length: 6 }, (_, i) => element("span", time((i * info.duration) / 5))),
+  );
+  labels();
+  focusClip(0);
+  configure();
+}
+function labels() {
+  $("badge").textContent = media.demo ? "Demo" : media.id ? "YouTube" : t("Lokal", "Local");
+  $("chartTitle").textContent = media.heatmap.length ? "Heatmap" : "Timeline";
+  $("hint").textContent = media.demo
+    ? t("Data simulasi", "Simulated data")
+    : media.heatmap.length
+      ? "Most Replayed"
+      : media.chapters?.length
+        ? t("Dari chapter", "From chapters")
+        : t("Potong manual", "Manual trim");
+}
+function position(n) {
+  $("position").textContent = time(n);
+  $("cursor").style.left = pct(n);
+}
+function seek(n) {
+  stopAtEnd = false;
+  if (!media.id) player.currentTime = n;
+  position(n);
+}
+function resetPreview() {
+  if (media.id) {
+    $("yt").querySelector("iframe")?.remove();
+    $("yt").querySelector("img").hidden = false;
+    $("bigplay").hidden = false;
+    document.querySelector(".caption").hidden = false;
+  }
+}
+function focusClip(index) {
+  player.pause();
+  active = index;
+  resetPreview();
+  seek(current().start);
+  drawRange();
+  drawList();
+}
+function drawRange() {
+  const { start, end } = current();
+  if (media.id) $("watch").href = media.webpage_url + "?t=" + Math.floor(start);
+  $("range").style.left = pct(start);
+  $("range").style.width = pct(end - start);
+  for (const [id, n] of [
+    ["inPoint", start],
+    ["outPoint", end],
+  ]) {
+    const handle = $(id);
+    handle.style.left = pct(n);
+    handle.setAttribute("aria-valuenow", n);
+    handle.setAttribute("aria-valuemax", media.duration);
+    handle.setAttribute("aria-valuetext", time(n, true));
+  }
+  for (const bar of $("bars").children) {
+    bar.classList.toggle("lit", bar.dataset.center >= start && bar.dataset.center <= end);
+  }
+  $("start").value = time(start, true);
+  $("end").value = time(end, true);
+  $("duration").textContent = time(end - start, true);
+}
+function peakFor(clip) {
+  if (media.demo) return null;
+  let peak = null;
+  for (const point of media.heatmap) {
+    const center = (point.start + point.end) / 2;
+    if (center >= clip.start && center < clip.end && (!peak || point.score > peak.score))
+      peak = { center, score: point.score };
+  }
+  return peak;
+}
+function suggestedTitle(clip, i) {
+  const peak = peakFor(clip);
+  const at = peak?.center ?? (clip.start + clip.end) / 2;
+  const chapter = media.chapters?.find((c) => c.start <= at && at < c.end);
+  if (clip.title) return clip.title;
+  if (chapter?.title && chapter.start >= clip.start) return chapter.title;
+  if (clip.detail?.title) return clip.detail.title;
+  if (chapter?.title) return chapter.title;
+  if (peak) return t("Bagian sekitar ", "Around ") + time(peak.center);
+  return media.demo ? media.title : t("Klip ", "Clip ") + (i + 1);
+}
+function clipName(clip) {
+  return (clip.customTitle || suggestedTitle(clip, clips.indexOf(clip))).slice(0, 120);
+}
+let detailTimer;
+function queueDetails() {
+  clearTimeout(detailTimer);
+  if (!media.id || !(media.original_captions?.length || media.manual_captions?.length)) return;
+  const missing = clips.filter((clip) => !clip.detail);
+  if (!missing.length) return;
+  const source = media;
+  detailTimer = setTimeout(async () => {
+    const requests = missing.map((clip) => {
+      const detail = { loading: true };
+      clip.detail = detail;
+      return { clip, detail, start: clip.start, end: clip.end };
     });
-  }
-  return s;
-}
-
-const TOP_PROGRESS = {
-  pct: 0,
-  titleBase: document.title || "YouTube Heatmap Clipper",
-  hideTimer: null,
-};
-
-function clamp(n, a, b) {
-  return Math.min(b, Math.max(a, n));
-}
-
-function easeOutCubic(x) {
-  const t = clamp(x, 0, 1);
-  return 1 - Math.pow(1 - t, 3);
-}
-
-function stageLabel(stage) {
-  const key = {
-    download: "js.stage.download",
-    crop: "js.stage.crop",
-    subtitle: "js.stage.subtitle",
-    subtitle_model_load: "js.stage.subtitle_model_load",
-    subtitle_transcribe: "js.stage.subtitle_transcribe",
-    subtitle_write: "js.stage.subtitle_write",
-    burn_subtitle: "js.stage.burn_subtitle",
-    finalize: "js.stage.finalize",
-    done_clip: "js.stage.done_clip",
-  }[stage];
-  return key ? t(key) : stage || "";
-}
-
-function computeJobPct(job) {
-  if (!job) return { pct: 0, text: "", active: false };
-  const status = job.status || "";
-  if (status !== "running" && status !== "queued") {
-    const done = Number(job.done || 0);
-    const total = Number(job.total || 0);
-    const pct = total > 0 ? clamp((done / total) * 100, 0, 100) : 0;
-    return { pct, text: "", active: false };
-  }
-
-  const total = Math.max(1, Number(job.total || 1));
-  const done = clamp(Number(job.done || 0), 0, total);
-  const subtitleEnabled = Boolean(job.subtitle_enabled);
-  const stage = job.stage || "";
-  const stageAt = job.stage_at ? Number(job.stage_at) : 0;
-  const elapsed = stageAt ? Date.now() - stageAt : 0;
-  const clipIndexRaw = Number(job.stage_clip || job.current || (done + 1) || 1);
-  const clipIndex = clamp(clipIndexRaw, 1, total);
-
-  const mapNoSub = {
-    download: { a: 0.04, b: 0.62, d: 14000 },
-    crop: { a: 0.62, b: 0.96, d: 9000 },
-    finalize: { a: 0.96, b: 0.995, d: 2500 },
-    done_clip: { a: 1, b: 1, d: 0 },
-  };
-  const mapSub = {
-    download: { a: 0.03, b: 0.55, d: 14000 },
-    crop: { a: 0.55, b: 0.86, d: 9000 },
-    subtitle: { a: 0.86, b: 0.87, d: 1200 },
-    subtitle_model_load: { a: 0.87, b: 0.885, d: 2500 },
-    subtitle_transcribe: { a: 0.885, b: 0.93, d: 20000 },
-    subtitle_write: { a: 0.93, b: 0.94, d: 1800 },
-    burn_subtitle: { a: 0.94, b: 0.985, d: 12000 },
-    finalize: { a: 0.985, b: 0.995, d: 2500 },
-    done_clip: { a: 1, b: 1, d: 0 },
-  };
-
-  const table = subtitleEnabled ? mapSub : mapNoSub;
-  const s = table[stage] || (subtitleEnabled ? mapSub.download : mapNoSub.download);
-  const within = s.d > 0 ? s.a + (s.b - s.a) * easeOutCubic(clamp(elapsed / s.d, 0, 0.98)) : s.a;
-  const pctBase = ((clipIndex - 1) + within) / total * 100;
-  const pctFloor = (done / total) * 100;
-  const pct = clamp(Math.max(pctBase, pctFloor), 0, 99.5);
-
-  const clipText = total > 0 ? `clip ${clipIndex}/${total}` : "";
-  const sLabel = stageLabel(stage);
-  const text = [t("js.topprogress.processing"), clipText, sLabel].filter(Boolean).join(" • ");
-  return { pct, text, active: true };
-}
-
-function renderTopProgress(job) {
-  const wrap = $("topProgressWrap");
-  const bar = $("topProgressBar");
-  const textEl = $("topProgressText");
-  if (!wrap || !bar || !textEl) return;
-
-  const { pct, text, active } = computeJobPct(job);
-
-  if (!active) {
-    if (job && (job.status === "done" || job.status === "error")) {
-      bar.style.width = "100%";
-      textEl.textContent = job.status === "error" ? "Error" : "";
-      wrap.classList.remove("hide");
-      clearTimeout(TOP_PROGRESS.hideTimer);
-      TOP_PROGRESS.hideTimer = setTimeout(() => {
-        wrap.classList.add("hide");
-        bar.style.width = "0%";
-        textEl.textContent = "";
-      }, 650);
-      document.title = TOP_PROGRESS.titleBase;
-      TOP_PROGRESS.pct = 0;
-      return;
+    let details;
+    try {
+      ({ details } = await api("clip-details", {
+        url: source.url,
+        segments: requests.map(({ start, end }) => ({ start, end })),
+      }));
+    } catch {
+      // Descriptions are optional. Keep the heatmap and all edits usable.
+      details = [];
     }
-    wrap.classList.add("hide");
-    bar.style.width = "0%";
-    textEl.textContent = "";
-    document.title = TOP_PROGRESS.titleBase;
-    TOP_PROGRESS.pct = 0;
+    if (media !== source) return;
+    requests.forEach(({ clip, detail }, i) => {
+      if (clip.detail === detail) clip.detail = details[i] || {};
+    });
+    drawList();
+  }, 350);
+}
+function clipTool(name, label, action) {
+  const button = element("button", null, "clipTool");
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(
+    $("clipTools")
+      .content.querySelector("." + name)
+      .cloneNode(true),
+  );
+  button.onclick = action;
+  return button;
+}
+function rename(clip, i) {
+  const field = $("clipTitle");
+  field.value = clipName(clip);
+  $("renameClip").querySelector("form").onsubmit = (event) => {
+    event.preventDefault();
+    clip.customTitle = field.value.trim();
+    $("renameClip").close();
+    drawList();
+    $("clips").children[i]?.querySelector(".clipTool")?.focus({ preventScroll: true });
+  };
+  $("renameClip").showModal();
+  field.select();
+}
+$("cancelTitle").onclick = () => $("renameClip").close();
+
+function drawList() {
+  const hasTrack = media.id && (media.original_captions?.length || media.manual_captions?.length);
+  const pending = hasTrack && clips.some((c) => !c.detail || c.detail.loading);
+  const hasDetails = clips.some((c) => c.detail?.title);
+  $("scoreHint").hidden = media.demo || !media.heatmap.length;
+  $("listStatus").hidden = !media.id;
+  $("listStatus").textContent = pending
+    ? t("Membaca subtitle untuk judul klip\u2026", "Reading captions for clip titles\u2026")
+    : hasDetails
+      ? t(
+          "Judul dari chapter atau subtitle. Klik pensil untuk mengedit.",
+          "Titles from chapters or captions. Use the pencil to rename.",
+        )
+      : media.chapters?.length
+        ? t("Judul dari chapter video.", "Titles from video chapters.")
+        : t(
+            "Belum ada usulan judul. Klik pensil untuk memberi judul.",
+            "No suggested titles. Use the pencil to add one.",
+          );
+  queueDetails();
+  $("count").textContent = checked().length + " / " + clips.length;
+  $("all").textContent =
+    checked().length === clips.length
+      ? t("Batal pilih", "Deselect all")
+      : t("Pilih semua", "Select all");
+  $("clips").replaceChildren(
+    ...clips.map((clip, i) => {
+      const row = element("div", null, "clip" + (active === i ? " active" : ""));
+      const box = element("input");
+      box.type = "checkbox";
+      box.checked = clip.selected;
+      box.setAttribute("aria-label", t("Pilih", "Select") + " " + (i + 1) + " · " + clipName(clip));
+      box.onchange = () => {
+        clip.selected = box.checked;
+        drawList();
+      };
+      const name = clipName(clip);
+      const btn = element("button", null, "clipInfo");
+      btn.setAttribute("aria-current", String(active === i));
+      const duration = +round(clip.end - clip.start).toFixed(2);
+      const timing = element(
+        "span",
+        time(clip.start, true) + " \u2013 " + time(clip.end, true),
+        "clipTime",
+      );
+      timing.prepend(element("b", "#" + (i + 1)));
+      timing.append(element("span", duration + t(" dtk", "s")));
+      btn.append(element("strong", name), timing);
+      if (clip.detail?.excerpt)
+        btn.append(element("span", "\u201c" + clip.detail.excerpt + "\u201d", "clipQuote"));
+      btn.onclick = () => focusClip(i);
+      row.append(box, btn);
+      const score = clip.score ?? peakFor(clip)?.score;
+      if (score != null) {
+        const value = Math.round(score * 100);
+        const rating = element("div", null, "score");
+        rating.setAttribute("aria-describedby", "scoreHint");
+        const number = element("strong", value);
+        number.append(element("span", "/100"));
+        const meter = element("span", null, "scoreBar");
+        meter.style.setProperty("--value", value + "%");
+        rating.append(element("span", t("Putar ulang", "Replay")), number, meter);
+        row.append(rating);
+      }
+      const tools = element("div", null, "clipTools");
+      tools.append(
+        clipTool("pencil", t("Ubah judul", "Rename") + " \u00b7 " + name, () => rename(clip, i)),
+      );
+      if (clips.length > 1)
+        tools.append(
+          clipTool("x", t("Hapus", "Remove") + " \u00b7 " + name, () => {
+            clips.splice(i, 1);
+            focusClip(active > i ? active - 1 : Math.min(active, clips.length - 1));
+          }),
+        );
+      row.append(tools);
+      return row;
+    }),
+  );
+  $("add").disabled = clips.length >= 30;
+  summary();
+}
+$("all").onclick = () => {
+  const value = checked().length !== clips.length;
+  clips.forEach((c) => (c.selected = value));
+  drawList();
+};
+$("add").onclick = () => {
+  const start = current().end + 1 <= media.duration ? current().end : 0;
+  clips.push({ start, end: round(Math.min(media.duration, start + 15)), selected: true });
+  focusClip(clips.length - 1);
+};
+function edit(start, end) {
+  player.pause();
+  resetPreview();
+  Object.assign(current(), {
+    start: round(start),
+    end: round(end),
+    selected: true,
+    score: null,
+    title: null,
+    detail: null,
+  });
+  drawRange();
+  seek(current().start);
+}
+function applyTimes(event) {
+  let start = parseTime($("start").value);
+  let end = parseTime($("end").value);
+  // Moving either boundary past the other relocates the selection.
+  if (start >= end) {
+    const length = current().end - current().start;
+    if (event.target.id === "start") end = Math.min(media.duration, start + length);
+    else start = Math.max(0, end - length);
+  }
+  if (!(start >= 0 && end <= media.duration + 0.001 && end - start >= 0.99999)) {
+    notify(
+      t(
+        "Pilih minimal 1 detik di dalam video. Pakai detik atau MM:SS.",
+        "Choose at least 1 second within the video. Use seconds or MM:SS.",
+      ),
+    );
+    drawRange();
     return;
   }
-
-  clearTimeout(TOP_PROGRESS.hideTimer);
-  wrap.classList.remove("hide");
-  TOP_PROGRESS.pct = Math.max(TOP_PROGRESS.pct, pct);
-  bar.style.width = `${TOP_PROGRESS.pct.toFixed(1)}%`;
-  textEl.textContent = text;
-  document.title = `${TOP_PROGRESS.titleBase} (${Math.round(TOP_PROGRESS.pct)}%)`;
+  notify();
+  edit(start, end);
+  drawList();
 }
-
-function applyI18n() {
-  document.documentElement.lang = currentLang;
-  $("langId")?.classList.toggle("isActive", currentLang === "id");
-  $("langEn")?.classList.toggle("isActive", currentLang === "en");
-
-  document.querySelectorAll("[data-i18n]").forEach((el) => {
-    const key = el.dataset.i18n;
-    if (!key) return;
-    el.innerHTML = t(key);
-  });
-  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
-    const key = el.dataset.i18nPlaceholder;
-    if (!key) return;
-    el.setAttribute("placeholder", t(key));
-  });
+for (const input of [$("start"), $("end")]) {
+  input.onchange = applyTimes;
+  input.onkeydown = (e) => {
+    if (e.key === "Enter") input.blur();
+  };
 }
-
-function setLang(lang) {
-  currentLang = lang === "en" ? "en" : "id";
-  localStorage.setItem("lang", currentLang);
-  applyI18n();
-  renderSegments(lastScanSegments);
-  updateSelectedUi();
+function moveHandle(id, n) {
+  const { start, end } = current();
+  if (id === "inPoint") edit(clamp(n, 0, end - 1), end);
+  else edit(start, clamp(n, start + 1, media.duration));
 }
-
-function fmtTime(s) {
-  const sec = Math.max(0, Math.floor(Number(s) || 0));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const r = sec % 60;
-  if (h > 0) return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+for (const id of ["inPoint", "outPoint"]) {
+  $(id).onkeydown = (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    moveHandle(
+      id,
+      (id === "inPoint" ? current().start : current().end) +
+        (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 0.1),
+    );
+    drawList();
+  };
 }
+const track = $("track");
+track.onpointerdown = (event) => {
+  if (event.button !== 0) return;
+  const id = event.target.id;
+  const rect = track.getBoundingClientRect();
+  const value = (e) => clamp((e.clientX - rect.left) / rect.width, 0, 1) * media.duration;
+  const { start, end } = current();
+  const origin = value(event);
+  track.setPointerCapture(event.pointerId);
+  track.onpointermove = (e) => {
+    if (id === "inPoint" || id === "outPoint") moveHandle(id, value(e));
+    else {
+      const next = clamp(
+        (id === "range" ? start - origin : -(end - start) / 2) + value(e),
+        0,
+        media.duration - (end - start),
+      );
+      edit(next, next + end - start);
+    }
+  };
+  if (id !== "range" && !event.target.classList.contains("handle")) track.onpointermove(event);
+  track.onlostpointercapture = () => {
+    track.onpointermove = null;
+    drawList();
+  };
+};
 
-async function postJson(url, body) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+async function togglePlay() {
+  const { start, end } = current();
+  if (media.id) {
+    const frame = element("iframe");
+    frame.src =
+      "https://www.youtube-nocookie.com/embed/" +
+      media.id +
+      "?autoplay=1&start=" +
+      Math.floor(start) +
+      "&end=" +
+      Math.ceil(end);
+    frame.allow = "autoplay; fullscreen";
+    frame.title = media.title;
+    $("yt").querySelector("img").hidden = true;
+    $("yt").append(frame);
+    $("bigplay").hidden = document.querySelector(".caption").hidden = true;
+  } else if (player.paused) {
+    if (player.currentTime < start || player.currentTime >= end - 0.05) seek(start);
+    stopAtEnd = true;
+    try {
+      await player.play();
+    } catch (e) {
+      notify(e.message);
+    }
+  } else player.pause();
+}
+player.ontimeupdate = () => {
+  if (media.id) return;
+  if (stopAtEnd && player.currentTime >= current().end) {
+    player.pause();
+    seek(current().end);
+  }
+  position(player.currentTime);
+};
+player.onplay = player.onpause = () => {
+  $("bigplay").hidden = !player.paused;
+  $("play").classList.toggle("active", !player.paused);
+  redraw();
+};
+$("bigplay").onclick = $("play").onclick = player.onclick = togglePlay;
+$("back").onclick = () => {
+  player.pause();
+  seek(current().start);
+};
+$("forward").onclick = () => {
+  player.pause();
+  seek(current().end);
+};
+$("mute").onclick = () => {
+  player.muted = !player.muted;
+  $("mute").classList.toggle("active", player.muted);
+};
+$("full").onclick = () => player.requestFullscreen?.() ?? player.webkitEnterFullscreen?.();
+
+// Draw source framing at preview resolution, independent of the final encode.
+const canvas = $("framed");
+let animation;
+function redraw() {
+  cancelAnimationFrame(animation);
+  if (canvas.hidden || player.readyState < 2) return;
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width,
+    h = canvas.height;
+  const sw = player.videoWidth,
+    sh = player.videoHeight;
+  const fit = Math.min(w / sw, h / sh),
+    cover = Math.max(w / sw, h / sh);
+  const mode = $("crop").value;
+  function centered(scale) {
+    ctx.drawImage(player, (w - sw * scale) / 2, (h - sh * scale) / 2, sw * scale, sh * scale);
+  }
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, w, h);
+  if (mode === "blur") {
+    ctx.filter = "blur(10px) brightness(75%)";
+    centered(cover * 1.12);
+    ctx.filter = "none";
+  }
+  centered(["fit", "blur"].includes(mode) ? fit : cover);
+  if (mode.startsWith("split")) {
+    const height = Math.floor(h / 8) * 2;
+    ctx.drawImage(
+      player,
+      mode === "split_left" ? 0 : sw - w / cover,
+      sh - height / cover,
+      w / cover,
+      height / cover,
+      0,
+      h - height,
+      w,
+      height,
+    );
+  }
+  if (!player.paused) animation = requestAnimationFrame(redraw);
+}
+player.onloadeddata = player.onseeked = redraw;
+$("compare").onclick = () => {
+  $("compare").setAttribute("aria-pressed", String(canvas.hidden));
+  configure();
+};
+canvas.onclick = togglePlay;
+document.addEventListener("keydown", (e) => {
+  if (
+    e.code === "Space" &&
+    e.target === document.body &&
+    !$("editor").hidden &&
+    !$("modal").open &&
+    !$("yt").querySelector("iframe")
+  ) {
+    e.preventDefault();
+    togglePlay();
+  }
+});
+
+function sourceChanged() {
+  $("scanopts").hidden = !$("url").value.trim();
+  summary();
+}
+$("url").oninput = sourceChanged;
+$("paste").onclick = async () => {
+  try {
+    $("url").value = await navigator.clipboard.readText();
+    sourceChanged();
+  } catch {
+    $("url").focus();
+    notify(t("Tempel tautan langsung ke kolom YouTube.", "Paste directly into the YouTube field."));
+  }
+};
+$("source").onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy) return;
+  notify();
+  busy = true;
+  const url = $("url").value.trim();
+  $("scan").querySelector("span").textContent = t("Menganalisis…", "Analyzing…");
+  summary();
+  try {
+    const data = await api("scan", {
+      url,
+      padding: $("padding").value,
+      max_clips: $("max_clips").value,
+    });
+    load({ ...data.preview, url }, data.segments);
+    if (!data.segments.length)
+      notify(
+        t(
+          "Tidak ada rekomendasi. Geser batas klip untuk memilih waktu.",
+          "No suggestions. Drag the clip handles to trim manually.",
+        ),
+      );
+  } catch (err) {
+    notify(err.message);
+  } finally {
+    busy = false;
+    translate();
+  }
+};
+$("upload").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  $("file").value = "";
+  if (file.size >= 2 * 1024 ** 3)
+    return notify(t("File harus di bawah 2 GB.", "File must be under 2 GB."));
+  const src = URL.createObjectURL(file);
+  const video = element("video");
+  busy = true;
+  summary();
+  const fail = () => {
+    URL.revokeObjectURL(src);
+    busy = false;
+    summary();
+    notify(
+      t(
+        "Video tidak bisa diputar atau terlalu pendek. Coba MP4 H.264, minimal 1 detik.",
+        "Cannot preview. Try H.264 MP4, at least 1 second.",
+      ),
+    );
+  };
+  video.onerror = fail;
+  video.preload = "metadata";
+  video.onloadedmetadata = () => {
+    if (!Number.isFinite(video.duration) || video.duration < 1 || !video.videoWidth) return fail();
+    notify();
+    busy = false;
+    $("url").value = "";
+    load({ file, src, title: file.name, duration: round(video.duration), heatmap: [] });
+    sourceChanged();
+  };
+  video.src = src;
+};
+
+function summary() {
+  const n = checked().length;
+  const reviewed = checked().filter((clip) => clip.review);
+  const changed = reviewed.some((clip) => clip.review.key !== reviewKey(clip));
+  $("editStatus").hidden = !reviewed.length;
+  $("editStatus").textContent = changed
+    ? t(
+        "Rentang atau sumber berubah. Koreksi lama tidak dipakai untuk klip yang berubah.",
+        "Range or source changed. Previous edits won't apply to changed clips.",
+      )
+    : t(
+        "Koreksi aktif untuk " + reviewed.length + " klip.",
+        "Edits applied to " + reviewed.length + " clip(s).",
+      );
+  const typed = $("url").value.trim();
+  const stale = typed && typed !== media.url;
+  const needModel =
+    $("subtitle").checked && $("subtitle_source").value === "whisper" && engine && !engine.whisper;
+  $("export").disabled = !!(uploading || busy || stale || !n || engine?.error || needModel);
+  $("scan").disabled = $("upload").disabled = $("url").disabled = $("paste").disabled = busy;
+  $("export").querySelector("span").textContent = uploading
+    ? t("Menyiapkan…", "Preparing…")
+    : t("Ekspor " + n + " klip", "Export " + n + (n === 1 ? " clip" : " clips"));
+  $("note").textContent =
+    engine?.error ||
+    (stale
+      ? t("Analisis tautan baru dulu.", "Analyze the new link first.")
+      : needModel
+        ? t("Instal requirements-subtitles.txt", "Install requirements-subtitles.txt")
+        : media.demo
+          ? t("Video demo tanpa suara", "Silent demo video")
+          : t("Tersimpan di folder clips/", "Saved in clips/"));
+}
+function configure() {
+  const ratio = $("config").elements.ratio.value;
+  const original = ratio === "original";
+  const crop = $("crop");
+  for (const item of crop.options)
+    item.disabled =
+      (item.value.startsWith("split") || item.value === "speaker") && ratio === "16:9";
+  crop.value = preferredCrop ?? (media.demo ? "default" : "speaker");
+  if (original || crop.selectedOptions[0].disabled) crop.value = "default";
+  $("trackingHint").hidden = crop.value !== "speaker";
+  $("resolution").disabled = crop.disabled = original;
+  const s = Number($("resolution").value);
+  const [a, b] = ratio.split(":").map(Number);
+  $("compare").hidden = original || !!media.id || crop.value === "speaker";
+  canvas.hidden = $("compare").hidden || $("compare").getAttribute("aria-pressed") !== "true";
+  $("stage").classList.toggle("framed", !canvas.hidden);
+  if (!canvas.hidden) {
+    canvas.width = (360 * a) / Math.min(a, b);
+    canvas.height = (360 * b) / Math.min(a, b);
+    redraw();
+  }
+  $("size").textContent = original
+    ? t("Ukuran asli", "Original size")
+    : [a, b].map((n) => (s * n) / Math.min(a, b)).join(" × ") + " px";
+  $("platform").textContent = {
+    "9:16": "Shorts, Reels, TikTok",
+    "4:5": "Instagram Feed",
+    "1:1": t("Persegi", "Square"),
+    "16:9": "YouTube",
+    original: t("Ikuti video sumber", "Match source"),
+  }[ratio];
+  $("subsettings").hidden = !$("subtitle").checked;
+  const source = $("subtitle_source").value;
+  const srt = source === "srt";
+  $("srtFile").hidden = !srt;
+  $("srtUpload").required = srt && $("subtitle").checked;
+  $("languageLabel").hidden = srt;
+  $("modelLabel").hidden = $("whisperHelp").hidden = srt || source === "youtube";
+  $("reviewCaptions").hidden = source === "whisper";
+  $("transcriptNote").textContent = {
+    auto: t(
+      "Pakai subtitle YouTube sesuai bahasa. Jika tidak tersedia, gunakan Whisper.",
+      "Use matching YouTube captions, then Whisper if unavailable.",
+    ),
+    youtube: t(
+      "Hanya trek bahasa yang dipilih, tanpa terjemahan otomatis.",
+      "Matching tracks only, without automatic translation.",
+    ),
+    whisper: t("Audio ditranskrip di PC saat ekspor.", "Audio is transcribed locally at export."),
+    srt: t("Teks dipotong mengikuti batas tiap klip.", "Cues are trimmed to each clip."),
+  }[source];
+  $("custom").hidden = $("font").value !== "custom";
+  const sample = $("typeSample");
+  sample.hidden = !$("custom").hidden;
+  sample.dataset.style = $("subtitle_style").value;
+  sample.dataset.position = $("subtitle_location").value;
+  sample.style.fontFamily = '"' + $("font").value + '", sans-serif';
+  sample.style.fontSize = { small: "18px", medium: "22px", large: "26px" }[
+    $("subtitle_size").value
+  ];
+  $("subtitle_font").required = !$("custom").hidden && $("subtitle").checked;
+  summary();
+}
+$("config").onchange = (event) => {
+  if (event.target.id === "crop") preferredCrop = event.target.value;
+  configure();
+};
+function reviewKey(clip) {
+  const file = $("srtUpload").files[0];
+  return JSON.stringify([
+    clip.start,
+    clip.end,
+    $("subtitle_source").value,
+    $("language").value,
+    file?.name,
+    file?.lastModified,
+  ]);
+}
+async function transcriptInput(selection) {
+  const enabled = $("subtitle").checked;
+  const source = $("subtitle_source").value;
+  const data = {
+    url: media.url,
+    subtitle: enabled,
+    subtitle_source: source,
+    language: $("language").value,
+    vocabulary: $("vocabulary").value.trim(),
+    segments: selection.map((clip) => {
+      const segment = { start: clip.start, end: clip.end, title: clipName(clip) };
+      if (enabled && clip.review?.key === reviewKey(clip)) segment.caption_edits = clip.review.rows;
+      return segment;
+    }),
+  };
+  if (enabled && source === "srt") {
+    const file = $("srtUpload").files[0];
+    if (!file || file.size > 2000000)
+      throw Error(t("Pilih SRT hingga 2 MB.", "Choose an SRT up to 2 MB."));
+    data.subtitle_srt = await file.text();
   }
   return data;
 }
-
-function openModal(title, bodyEl) {
-  $("modalTitle").textContent = title || "";
-  const root = $("modalBody");
-  root.innerHTML = "";
-  root.appendChild(bodyEl);
-  $("modal").classList.remove("hide");
-}
-
-function closeModal() {
-  $("modal").classList.add("hide");
-  $("modalBody").innerHTML = "";
-}
-
-function debounce(fn, wait) {
-  let t = null;
-  return (...args) => {
-    if (t) clearTimeout(t);
-    t = setTimeout(() => fn(...args), wait);
-  };
-}
-
-function readPayload() {
-  const fontSel = $("subtitle_font_select").value;
-  const fontCustom = ($("subtitle_font_custom").value || "").trim();
-  const subtitleFont = fontSel === "custom" ? fontCustom : fontSel;
-  return {
-    url: $("url").value,
-    mode: $("mode").value,
-    ratio: $("ratio").value,
-    crop: $("crop").value,
-    padding: Number($("padding").value || 0),
-    max_clips: Number($("max_clips").value || 6),
-    subtitle: $("subtitle").value === "y",
-    whisper_model: $("whisper_model").value,
-    subtitle_font: subtitleFont,
-    subtitle_location: $("subtitle_location").value,
-    subtitle_fontsdir: $("subtitle_fontsdir").value || "",
-    start: $("start").value || "",
-    end: $("end").value || "",
-  };
-}
-
-function setBusy(busy) {
-  $("scanBtn").disabled = busy;
-  $("clipBtn").disabled = busy;
-  $("segSelectAllBtn").disabled = busy;
-  $("segClearBtn").disabled = busy;
-  $("segCreateBtn").disabled = busy || selectedKeys.size === 0;
-}
-
-function getVideoThumb(videoId, fallback) {
-  if (!videoId) return fallback || "";
-  return `https://i.ytimg.com/vi_webp/${videoId}/hqdefault.webp`;
-}
-
-function openYouTubePreview(videoId, startSec, endSec, title) {
-  const start = Math.max(0, Math.floor(Number(startSec) || 0));
-  const end = Math.max(0, Math.floor(Number(endSec) || 0));
-  const url = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?start=${start}${end > start ? `&end=${end}` : ""}&autoplay=1&playsinline=1&rel=0`;
-  const iframe = document.createElement("iframe");
-  iframe.className = "embed";
-  iframe.src = url;
-  iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-  iframe.allowFullscreen = true;
-  openModal(title || t("js.modal.preview_segment"), iframe);
-}
-
-function openClipPreview(title, src) {
-  const v = document.createElement("video");
-  v.className = "video";
-  v.controls = true;
-  v.autoplay = true;
-  v.muted = true;
-  v.playsInline = true;
-  v.src = src;
-  openModal(title || t("js.modal.preview_clip"), v);
-}
-
-function segKey(seg) {
-  const start = Math.round(Number(seg.start || 0) * 1000);
-  const dur = Math.round(Number(seg.duration || 0) * 1000);
-  return `${start}:${dur}`;
-}
-
-function setSegControlsVisible(visible) {
-  $("segControls").classList.toggle("hide", !visible);
-}
-
-function updateSelectedUi() {
-  const count = selectedKeys.size;
-  $("segSelectedMeta").textContent = count > 0 ? t("js.selected.count", { count }) : "";
-  $("segCreateBtn").disabled = count === 0 || $("scanBtn").disabled;
-  setSegControlsVisible($("mode").value === "heatmap" && lastScanSegments.length > 0);
-}
-
-function selectAllSegments() {
-  selectedKeys = new Set(lastScanSegments.map(segKey));
-  renderSegments(lastScanSegments);
-  updateSelectedUi();
-}
-
-function clearSelectedSegments() {
-  selectedKeys = new Set();
-  renderSegments(lastScanSegments);
-  updateSelectedUi();
-}
-
-async function clipSelected() {
-  if ($("mode").value !== "heatmap") return;
-  if (selectedKeys.size === 0) return;
-  setBusy(true);
+$("cancelReview").onclick = () => $("review").close();
+$("reviewCaptions").onclick = async () => {
+  const selection = checked();
+  const keys = selection.map(reviewKey);
+  const button = $("reviewCaptions");
+  notify();
+  button.disabled = true;
+  button.textContent = t("Memuat transkrip…", "Loading transcript…");
   try {
-    const payload = readPayload();
-    const picked = lastScanSegments.filter((s) => selectedKeys.has(segKey(s)));
-    const data = await postJson("/api/clip", { ...payload, segments: picked });
-    const jobId = data.job_id;
-    await pollJob(jobId);
-  } catch (e) {
-    renderProgress({ status: "error", error: e.message, total: 0, done: 0, id: "" });
+    if (!selection.length) throw Error(t("Pilih klip dulu.", "Select a clip first."));
+    const data = await api("transcript", await transcriptInput(selection));
+    if (
+      selection.length !== checked().length ||
+      selection.some((clip, i) => checked()[i] !== clip || reviewKey(clip) !== keys[i])
+    )
+      return;
+    const list = $("cueList");
+    list.replaceChildren();
+    $("reviewSource").textContent = data.source;
+    const drafts = data.clips.map((rows, i) => {
+      const clip = selection[i];
+      const previous = clip.review?.key === keys[i] ? clip.review.rows : [];
+      list.append(
+        element(
+          "h3",
+          t("Klip ", "Clip ") +
+            (clips.indexOf(clip) + 1) +
+            " · " +
+            time(clip.start) +
+            " – " +
+            time(clip.end),
+        ),
+      );
+      if (!rows.length)
+        list.append(
+          element("p", t("Tidak ada teks di rentang ini.", "No captions in this range.")),
+        );
+      return rows.map(({ start, text }, j) => {
+        const row = element("label");
+        const input = element("textarea");
+        input.maxLength = 800;
+        input.rows = 2;
+        input.value =
+          previous[j]?.original === text && previous[j].start === start ? previous[j].text : text;
+        row.append(element("span", time(start, true)), input);
+        list.append(row);
+        return { input, start, original: text };
+      });
+    });
+    $("saveReview").onclick = () => {
+      drafts.forEach((group, i) => {
+        const rows = group.map(({ input, start, original }) => ({
+          start,
+          original,
+          text: input.value.trim(),
+        }));
+        selection[i].review = rows.some((r) => r.original !== r.text)
+          ? { key: keys[i], rows }
+          : null;
+      });
+      $("review").close();
+      summary();
+    };
+    $("review").showModal();
+    list.scrollTop = 0;
+  } catch (err) {
+    notify(err.message);
   } finally {
-    setBusy(false);
-    updateSelectedUi();
+    button.disabled = false;
+    button.textContent = t("Periksa transkrip", "Review transcript");
   }
-}
-
-function renderSegments(segments) {
-  const root = $("segments");
-  root.innerHTML = "";
-  if (!segments || segments.length === 0) {
-    root.innerHTML = `<div class="small">${t("js.segments.empty")}</div>`;
-    updateSelectedUi();
+};
+$("config").onsubmit = async (e) => {
+  e.preventDefault();
+  if ($("export").disabled) return;
+  notify();
+  const data = {
+    ratio: $("config").elements.ratio.value,
+    subtitle: $("subtitle").checked,
+    normalize: $("normalize").checked,
+    subtitle_font: !$("subtitle").checked
+      ? "Arial"
+      : $("custom").hidden
+        ? $("font").value
+        : $("subtitle_font").value.trim() || "Arial",
+    subtitle_fontsdir:
+      $("custom").hidden || !$("subtitle").checked ? "fonts" : $("subtitle_fontsdir").value,
+    demo: !!media.demo,
+    url: media.url,
+  };
+  try {
+    Object.assign(data, await transcriptInput(checked()));
+  } catch (err) {
+    notify(err.message);
     return;
   }
-  segments.forEach((s, idx) => {
-    const start = Number(s.start || 0);
-    const dur = Number(s.duration || 0);
-    const end = start + dur;
-    const score = Number(s.score || 0);
-    const el = document.createElement("div");
-    el.className = "seg";
-    const key = segKey(s);
-    if (selectedKeys.has(key)) el.classList.add("selected");
-    const thumb = getVideoThumb(currentVideoId, currentPreview?.thumbnail);
-    el.innerHTML = `
-      <div class="segThumb">
-        <img alt="" src="${thumb}" />
-        <div class="segTime">${fmtTime(start)}</div>
-      </div>
-      <div class="segMain">
-        <div class="t">#${idx + 1} ${fmtTime(start)} → ${fmtTime(end)}</div>
-        <div class="m">durasi ${Math.round(dur)}s</div>
-      </div>
-      <div class="segSide">
-        <div class="pill">${score.toFixed(2)}</div>
-        <button class="btn ghost smallBtn" type="button" data-preview="1">Preview</button>
-      </div>
-    `;
-    el.addEventListener("click", (ev) => {
-      const target = ev.target;
-      if (target && target.dataset && target.dataset.preview) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (currentVideoId) openYouTubePreview(currentVideoId, start, end, currentPreview?.title || "Preview Segment");
-        return;
-      }
-      if ($("mode").value === "custom") {
-        $("start").value = Math.floor(start);
-        $("end").value = Math.floor(end);
-        return;
-      }
-      if (selectedKeys.has(key)) selectedKeys.delete(key);
-      else selectedKeys.add(key);
-      el.classList.toggle("selected");
-      updateSelectedUi();
+  for (const id of [
+    "crop",
+    "resolution",
+    "language",
+    "whisper_model",
+    "subtitle_location",
+    "subtitle_style",
+    "subtitle_size",
+    "download_mode",
+  ])
+    data[id] = $(id).value;
+  let payload = data;
+  if (media.file) {
+    payload = new FormData();
+    payload.append("video", media.file);
+    payload.append("settings", JSON.stringify(data));
+  }
+  uploading = true;
+  summary();
+  try {
+    await api("clip", payload);
+    view(true);
+  } catch (err) {
+    notify(err.message);
+  } finally {
+    uploading = false;
+    summary();
+  }
+};
+
+let requestId = 0;
+async function refresh() {
+  const id = ++requestId;
+  clearTimeout(timer);
+  try {
+    const data = await api("jobs");
+    if (id !== requestId) return;
+    $("historyError").hidden = true;
+    jobs = data.jobs;
+    const running = jobs.some((job) => !job.finished_at);
+    $("pending").hidden = !running;
+    if (!$("jobs").hidden) showJobs();
+    if (running) timer = setTimeout(refresh, 1200);
+  } catch (err) {
+    if (id !== requestId) return;
+    $("historyError").hidden = false;
+    $("historyError").textContent = err.message;
+    if (!$("jobs").hidden) timer = setTimeout(refresh, 4000);
+  }
+}
+function view(history) {
+  window.history.replaceState(null, "", history ? "#exports" : location.pathname + location.search);
+  if (!history) pausePreviews();
+  $("editor").hidden = history;
+  $("jobs").hidden = !history;
+  $("studio").setAttribute("aria-pressed", !history);
+  $("history").setAttribute("aria-pressed", history);
+  if (history) {
+    player.pause();
+    resetPreview();
+    refresh();
+  }
+  window.scrollTo(0, 0);
+}
+$("studio").onclick = $("return").onclick = () => view(false);
+$("history").onclick = () => view(true);
+window.addEventListener("hashchange", () => view(location.hash === "#exports"));
+function pausePreviews(except) {
+  for (const video of $("results").querySelectorAll("video")) {
+    if (video !== except && !video.paused) video.pause();
+  }
+}
+
+let expandedPreview;
+$("close").onclick = () => $("modal").close();
+$("modal").onclose = () => {
+  const output = $("output");
+  output.pause();
+  if (expandedPreview?.currentSrc && output.readyState >= 1)
+    expandedPreview.currentTime = output.currentTime;
+  expandedPreview = null;
+  output.removeAttribute("src");
+  output.load();
+};
+function playbackError() {
+  return t(
+    "Video tidak bisa diputar di sini. Coba unduh MP4.",
+    "Unable to play this preview. Try downloading the MP4.",
+  );
+}
+
+function createResult(base, file) {
+  const row = $("resultTemplate").content.firstElementChild.cloneNode(true);
+  const video = row.querySelector("video");
+  const cover = row.querySelector(".previewCover");
+  const src = base + file.name;
+  row.style.setProperty("--aspect", file.width / file.height);
+  const poster = new Image();
+  poster.alt = "";
+  poster.loading = "lazy";
+  poster.decoding = "async";
+  poster.onerror = () => {
+    poster.hidden = true;
+  };
+  poster.src = src + "/poster.jpg";
+  cover.prepend(poster);
+  cover.querySelector("b").textContent = time(file.duration);
+  video.onplay = () => pausePreviews(video);
+  video.onerror = () => {
+    video.hidden = true;
+    cover.hidden = false;
+    row.querySelector(".error").hidden = false;
+  };
+  cover.onclick = () => {
+    pausePreviews(video);
+    row.querySelector(".error").hidden = true;
+    video.src = src + "?preview=1";
+    video.hidden = false;
+    cover.hidden = true;
+    video.focus({ preventScroll: true });
+    video.play().catch(() => {
+      if (video.error) video.onerror();
     });
-    root.appendChild(el);
+  };
+  return row;
+}
+
+function labelResult(row, base, file) {
+  const video = row.querySelector("video");
+  const name = file.title || file.name;
+  const playLabel = t("Putar", "Play") + " · " + name;
+  video.setAttribute("aria-label", playLabel);
+  row.querySelector(".previewCover").setAttribute("aria-label", playLabel);
+  const info = row.querySelector(".resultInfo");
+  const meta = [
+    file.title && file.name,
+    file.width + "×" + file.height,
+    (file.size / 1048576).toFixed(2) + " MB",
+  ];
+  info.replaceChildren(
+    element("h3", name),
+    element("div", meta.filter(Boolean).join(" · "), "meta"),
+  );
+  if (Number.isFinite(file.start) && Number.isFinite(file.end))
+    info.append(
+      element(
+        "p",
+        t("Sumber", "Source") + " · " + time(file.start, true) + " – " + time(file.end, true),
+      ),
+    );
+  if (file.caption_source) info.append(element("p", "Subtitle · " + file.caption_source));
+  const stats = file.tracking;
+  if (stats) {
+    const summary = stats.face_samples
+      ? t(
+          `Wajah terlihat di ${stats.face_samples}/${stats.samples} sampel · ${stats.switches} perubahan bingkai`,
+          `Faces in ${stats.face_samples}/${stats.samples} samples · ${stats.switches} framing changes`,
+        )
+      : t("Tanpa wajah terdeteksi · Potong tengah", "No face detected · Center crop");
+    info.append(element("p", "YuNet · " + summary));
+  }
+  const actions = element("div", null, "actions");
+  const expand = element("button", t("Perbesar", "Expand"));
+  expand.prepend($("full").querySelector("svg").cloneNode(true));
+  expand.onclick = () => {
+    pausePreviews();
+    expandedPreview = video;
+    $("filename").textContent = name;
+    const output = $("output");
+    $("playError").hidden = true;
+    output.onerror = () => {
+      $("playError").textContent = playbackError();
+      $("playError").hidden = false;
+    };
+    output.src = base + file.name + "?preview=1";
+    if (video.currentTime && !video.ended) output.currentTime = video.currentTime;
+    $("modal").showModal();
+    output.play().catch(() => {
+      if (output.error) output.onerror();
+    });
+  };
+  actions.append(expand);
+  for (const filename of [file.name, file.srt].filter(Boolean)) {
+    const link = element("a", filename === file.srt ? "SRT" : t("Unduh MP4", "Download MP4"));
+    link.href = base + filename;
+    link.download = filename;
+    actions.append(link);
+  }
+  const error = element("p", playbackError(), "error");
+  error.hidden = !video.error;
+  error.setAttribute("role", "alert");
+  info.append(actions, error);
+}
+
+function showJobs() {
+  const status = {
+    queued: t("Mengantre", "Queued"),
+    running: t("Memproses", "Processing"),
+    done: t("Selesai", "Completed"),
+    partial: t("Sebagian gagal", "Partially failed"),
+    error: t("Gagal", "Failed"),
+    probe: t("Membaca video", "Reading video"),
+    tracking: t("Melacak pembicara · YuNet", "Tracking speaker · YuNet"),
+    render: t("Merender", "Rendering"),
+    verify: t("Memeriksa", "Verifying"),
+    download: t("Mengunduh", "Downloading"),
+    subtitle_model_load: t("Memuat Whisper", "Loading Whisper"),
+    subtitle_source: t("Membaca subtitle sumber", "Reading source captions"),
+    subtitle_transcribe: t("Membuat subtitle", "Transcribing"),
+  };
+  if (!jobs.length) {
+    $("results").replaceChildren(
+      element(
+        "p",
+        t(
+          "Belum ada ekspor. Pilih klip di Studio untuk mulai.",
+          "No exports yet. Select clips in Studio to begin.",
+        ),
+        "panel job",
+      ),
+    );
+    return;
+  }
+  // A running batch publishes completed files one at a time. Keep playing
+  // video nodes attached when progress changes or other jobs appear.
+  const results = $("results");
+  const ids = new Set(jobs.map((job) => job.id));
+  for (const node of [...results.children]) if (!ids.has(node.dataset.job)) node.remove();
+  jobs.forEach((job, index) => {
+    let card = results.children[index];
+    if (card?.dataset.job !== job.id) {
+      card = element("article", null, "panel job");
+      card.dataset.job = job.id;
+      card.append(element("div", null, "jobInfo"), element("div", null, "jobFiles"));
+      results.insertBefore(card, results.children[index] || null);
+    }
+    const info = card.querySelector(".jobInfo");
+    const header = element("div", null, "line");
+    header.append(
+      element("h2", job.title),
+      element("strong", status[job.stage || job.status] + " · " + job.success + "/" + job.total),
+    );
+    info.replaceChildren(
+      header,
+      element(
+        "p",
+        job.ratio + " · " + new Date(job.created_at).toLocaleString(en ? "en-US" : "id-ID"),
+      ),
+    );
+    if (!job.finished_at) {
+      const progress = element("progress");
+      if (job.total && job.done) {
+        progress.max = job.total;
+        progress.value = job.done;
+      }
+      info.append(progress);
+    }
+    if (job.error || job.logs.length)
+      info.append(element("div", job.logs.join("\n") || job.error, "error"));
+    const files = card.querySelector(".jobFiles");
+    const base = "/clips/" + job.id + "/";
+    job.outputs.forEach((file, i) => {
+      let row = files.children[i];
+      if (!row) {
+        row = createResult(base, file);
+        files.append(row);
+      }
+      if (row.lang !== document.documentElement.lang) {
+        row.lang = document.documentElement.lang;
+        labelResult(row, base, file);
+      }
+    });
   });
-  updateSelectedUi();
 }
 
-function renderProgress(job) {
-  const root = $("progress");
-  const meta = $("jobMeta");
-  const out = $("outputs");
-  root.innerHTML = "";
-  out.innerHTML = "";
-  meta.textContent = "";
-  if (!job) return;
-  renderTopProgress(job);
-  const total = Number(job.total || 0);
-  const done = Number(job.done || 0);
-  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-  const stage = stageLabel(job.stage || "");
-  meta.textContent = `${job.status} • ${(job.status_text || "").trim()}${stage ? " • " + stage : ""}`.trim();
-
-  const bar = document.createElement("div");
-  bar.innerHTML = `<div class="bar"><div style="width:${pct}%"></div></div>`;
-  root.appendChild(bar);
-
-  const line = document.createElement("div");
-  line.className = "small";
-  line.textContent =
-    total > 0
-      ? t("js.progress.count", { done, total, success: job.success || 0 })
-      : "";
-  root.appendChild(line);
-
-  if (job.status === "error") {
-    const err = document.createElement("div");
-    err.className = "small";
-    err.textContent = job.error || "error";
-    root.appendChild(err);
-  }
-
-  if (Array.isArray(job.outputs) && job.outputs.length > 0) {
-    job.outputs.forEach((f) => {
-      const el = document.createElement("div");
-      el.className = "out";
-      const href = `/clips/${job.id}/${encodeURIComponent(f.name)}`;
-      el.innerHTML = `
-        <div class="outLeft">
-          <a href="${href}" target="_blank" rel="noreferrer">${f.name}</a>
-          <div class="small">${Math.round((f.size || 0) / 1024)} KB</div>
-        </div>
-        <div class="outRight">
-          <button class="btn ghost smallBtn" type="button" data-play="1">Play</button>
-          <a class="btn smallBtn" href="${href}" download>Download</a>
-        </div>
-      `;
-      el.querySelector("[data-play]")?.addEventListener("click", (ev) => {
-        ev.preventDefault();
-        openClipPreview(f.name, href);
-      });
-      out.appendChild(el);
-    });
-  }
-}
-
-let lastScanSegments = [];
-let lastPreviewUrl = "";
-let currentPreview = null;
-let currentVideoId = "";
-let selectedKeys = new Set();
-
-async function scan() {
-  setBusy(true);
-  try {
-    const { url } = readPayload();
-    const data = await postJson("/api/scan", { url });
-    lastScanSegments = data.segments || [];
-    selectedKeys = new Set();
-    currentVideoId = data.video_id || currentVideoId;
-    $("segMeta").textContent = `${lastScanSegments.length} segments • durasi ~${fmtTime(data.duration || 0)}`;
-    renderSegments(lastScanSegments);
-  } catch (e) {
-    $("segMeta").textContent = e.message;
-    renderSegments([]);
-  } finally {
-    setBusy(false);
-    updateSelectedUi();
-  }
-}
-
-async function preview() {
-  const url = $("url").value.trim();
-  if (!url || url === lastPreviewUrl) return;
-  lastPreviewUrl = url;
-  const box = $("preview");
-  const title = $("pvTitle");
-  const sub = $("pvSub");
-  const img = $("thumbImg");
-  try {
-    title.textContent = t("js.preview.loading");
-    sub.textContent = "";
-    img.removeAttribute("src");
-    box.classList.remove("hide");
-    const data = await postJson("/api/preview", { url });
-    const p = data.preview || {};
-    currentPreview = p;
-    if (p.id) currentVideoId = p.id;
-    title.textContent = p.title || "Untitled";
-    const dur = p.duration != null ? fmtTime(p.duration) : "";
-    const uploader = p.uploader || "";
-    sub.textContent = [uploader, dur].filter(Boolean).join(" • ");
-    if (p.thumbnail) img.src = p.thumbnail;
-  } catch (e) {
-    box.classList.add("hide");
-  }
-}
-
-async function clip() {
-  setBusy(true);
-  try {
-    const payload = readPayload();
-    const data = await postJson("/api/clip", payload);
-    const jobId = data.job_id;
-    await pollJob(jobId);
-  } catch (e) {
-    renderProgress({ status: "error", error: e.message, total: 0, done: 0, id: "" });
-  } finally {
-    setBusy(false);
-  }
-}
-
-async function pollJob(jobId) {
-  const started = Date.now();
-  while (true) {
-    const res = await fetch(`/api/job/${jobId}`);
-    const data = await res.json().catch(() => null);
-    if (!data || !data.ok) throw new Error("Job not found");
-    renderProgress(data.job);
-    if (data.job.status === "done" || data.job.status === "error") return;
-    if (Date.now() - started > 1000 * 60 * 30) throw new Error("Timeout");
-    await new Promise((r) => setTimeout(r, 1500));
-  }
-}
-
-function toggleMode() {
-  const isCustom = $("mode").value === "custom";
-  $("customBox").classList.toggle("hide", !isCustom);
-  $("scanBtn").classList.toggle("hide", isCustom);
-  if (isCustom) {
-    setSegControlsVisible(false);
-    $("segSelectedMeta").textContent = "";
-  } else {
-    setSegControlsVisible(lastScanSegments.length > 0);
-    updateSelectedUi();
-  }
-}
-
-function toggleFont() {
-  const isCustom = $("subtitle_font_select").value === "custom";
-  $("subtitle_font_custom").classList.toggle("hide", !isCustom);
-}
-
-$("mode").addEventListener("change", toggleMode);
-$("subtitle_font_select").addEventListener("change", toggleFont);
-$("url").addEventListener("input", debounce(preview, 500));
-$("scanBtn").addEventListener("click", scan);
-$("clipBtn").addEventListener("click", clip);
-$("segSelectAllBtn").addEventListener("click", selectAllSegments);
-$("segClearBtn").addEventListener("click", clearSelectedSegments);
-$("segCreateBtn").addEventListener("click", clipSelected);
-$("modalClose").addEventListener("click", closeModal);
-$("modalBackdrop").addEventListener("click", closeModal);
-$("langId")?.addEventListener("click", () => setLang("id"));
-$("langEn")?.addEventListener("click", () => setLang("en"));
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeModal();
+// Synthetic data is attached solely to the silent built-in example.
+const demoPoints = Array.from({ length: 120 }, (_, i) => {
+  const peak = (x, width) => Math.exp(-Math.pow((i - x) / width, 2));
+  const score =
+    (0.15 + 0.28 * peak(13, 7) + 0.82 * peak(48, 10) + 0.48 * peak(73, 7) + 0.61 * peak(98, 9)) *
+    (0.78 + 0.2 * Math.cos(3 * i) + 0.1 * Math.sin(i));
+  return { start: i / 4, end: (i + 1) / 4, score: Math.min(1, score) };
 });
-
-currentLang = localStorage.getItem("lang") || document.documentElement.lang || "id";
-currentLang = currentLang === "en" ? "en" : "id";
-applyI18n();
-toggleMode();
-toggleFont();
-renderSegments([]);
+load(
+  {
+    demo: true,
+    title: "Alpine Sunset",
+    duration: 30,
+    src: "/static/sample.mp4",
+    heatmap: demoPoints,
+  },
+  [{ start: 8, duration: 8 }],
+);
+translate();
+api("health")
+  .then((result) => {
+    engine = result;
+    translate();
+  })
+  .catch((e) => notify(e.message));
+if (location.hash === "#exports") view(true);
+else refresh();

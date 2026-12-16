@@ -1,6 +1,7 @@
 # Output clips
 clips/
 *.mp4
+!static/sample.mp4
 *.mkv
 *.avi
 *.mov

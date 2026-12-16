@@ -1,324 +1,135 @@
-# YouTube Heatmap Clipper 🎬
+# YouTube Heatmap Clipper
 
-[🇮🇩 Bahasa Indonesia](README.md) | 🇺🇸 **English**
+[Bahasa Indonesia](README.md) · **English**
 
-A web application to extract the most engaging moments from YouTube videos using "Most Replayed" (heatmap) data, and automatically convert them into vertical-ready clips for Shorts, Reels, and TikTok — featuring AI-powered subtitles.
+Find the most replayed moments in a YouTube video, adjust the cuts, and export up to **30 clips** in one batch. For a video on your computer, select ranges directly on the timeline. Processing runs locally without an API key.
 
-This is the web version of the original project: https://github.com/0xACAB666/yt-heatmap-clipper (making the powerful CLI version more "human-friendly").
+[Get started](#get-started-on-windows) · [Choose clips](#choose-clips) · [Captions](#captions) · [Exports](#exports) · [CLI](#cli) · [Troubleshooting](#troubleshooting)
 
-## Preview
+![Studio showing the timeline, two selected clips and portrait export settings](images/studio-en.png)
 
-|                            |                            |
-| -------------------------- | -------------------------- |
-| ![Preview 1](images/1.png) | ![Preview 2](images/2.png) |
-| ![Preview 3](images/3.png) | ![Preview 4](images/4.png) |
-| ![Preview 5](images/5.png) |                            |
+## Get started on Windows
 
-## Features
-
-### Core Features
-
-- Scans YouTube videos via URL
-- Extracts YouTube "Most Replayed" (heatmap) segments
-- Automatically selects high-engagement moments
-- Configurable pre and post padding for each clip
-- Outputs 9:16 vertical video format (720x1280)
-- No YouTube API key required
-- Supports standard YouTube videos and Shorts
-
-### Advanced Features
-
-- **3 Crop Modes**:
-  - **Default**: Center crop from the original video
-  - **Split Left**: Top = center content, Bottom = bottom-left (facecam)
-  - **Split Right**: Top = center content, Bottom = bottom-right (facecam)
-- **AI Auto Subtitle (Faster-Whisper)**:
-  - 4-5x faster than standard Whisper
-  - Supports 99+ languages including Indonesian and English
-  - Multiple model sizes: tiny, base, small, medium, large
-  - Automatic transcription and subtitle burning
-  - Customizable subtitle styles
-
-### Web UI Extras
-
-- **Clean Web Interface**: No CLI required for scanning and clipping
-- **Video Metadata Preview**: View title, channel, duration, and thumbnail
-- **Heatmap Visualization**: List segments with individual previews
-- **Batch Processing**: Multi-select segments and "Create Selected Clips"
-- **Custom Ranges**: Manually set Start/End times for custom clipping
-- **Multiple Aspect Ratios**: 9:16, 1:1, 16:9, or original ratio
-- **Advanced Subtitle Options**:
-  - Faster-Whisper model selection (tiny → large-v3)
-  - Font selection (Plus Jakarta Sans, Roboto, Montserrat, Arial, or Custom)
-  - Subtitle positioning (Bottom or Centered)
-  - Custom fonts directory support
-
-## Requirements
-
-- Python 3.8+ (Python 3.11 recommended)
-- **FFmpeg (REQUIRED)**
-- Internet connection
-- Optional: `faster-whisper` (for AI subtitles)
-
-## How to Use (Easiest Way)
-
-Just double-click the **`start.bat`** file.
-This script will automatically:
-
-1. Check & Install all requirements
-2. Create a safe Python environment (venv)
-3. Check for FFmpeg
-4. Run the web application
-
-## Installation (Manual)
+Install **Python 3.11** and Git. For YouTube, install **Node.js or Deno** as well. Run the following commands in PowerShell.
 
 ```powershell
-python -m pip install -r requirements.txt
-python -m pip install faster-whisper
+git clone https://github.com/naufaljct48/youtube-heatmap-clipper.git
+cd youtube-heatmap-clipper
+.\update-ffmpeg.ps1
+.\start.bat
 ```
 
-_Note: Skip `faster-whisper` if you don't need subtitle support._
+- **Already have FFmpeg?** Skip `update-ffmpeg.ps1` if `ffmpeg` and `ffprobe` are on your PATH. Use a build with libx264, AAC and libass. The Windows x64 script verifies the SHA-256 checksum before installing version 9.1 in `.cache/ffmpeg/`. The app prefers this local installation.
+- **On subsequent runs**, double-click `start.bat`. The launcher creates or reuses `venv`, installs core dependencies and attempts to install Faster-Whisper. Initial setup needs internet access.
+- Open [Studio](http://127.0.0.1:5000/) and switch **ID** to **EN**. Leave the terminal open while the app runs.
 
-## Run Web App
+**Try it without a URL.** The *Alpine Sunset* demo uses a silent video and simulated heatmap. Click **Export 1 clip**, then play the result in **Exports**. To recreate the two clips shown above, click **Add clip** before exporting and rename each clip with the pencil icon.
+
+<details>
+<summary>Manual setup, macOS, Linux and launcher options</summary>
+
+Run these commands from the project directory. On macOS or Linux, create the environment with `python3` and replace `.\venv\Scripts\python.exe` with `./venv/bin/python`. Install FFmpeg and ffprobe with your system package manager.
 
 ```powershell
-python webapp.py
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -U -r requirements.txt
+# Optional, only for Whisper transcription
+.\venv\Scripts\python.exe -m pip install -U -r requirements-subtitles.txt
+.\venv\Scripts\python.exe run.py --check
+.\venv\Scripts\python.exe webapp.py
 ```
 
-Access at:
+Set these variables in PowerShell before running `start.bat`. They apply to the current terminal session.
 
-- http://127.0.0.1:5000/
+| Variable | Effect |
+| --- | --- |
+| `$env:YHC_SKIP_WHISPER='1'` | Skip installing Whisper. YouTube captions and SRT import still work. |
+| `$env:YHC_UPDATE='1'` | Upgrade the packages in `venv`, including yt-dlp. |
+| `$env:YHC_CHECK_ONLY='1'` | Run setup and checks without starting the server. |
 
-## How to Use (Web)
+</details>
 
-1. **Paste YouTube URL**: Video preview will appear automatically.
-2. **Choose Mode**:
-   - **Scan Heatmap**: Click "Scan Heatmap" → Select segments → "Create Selected Clips".
-   - **Custom Range**: Enter manual Start/End times → "Create Clip".
-3. **Configure**: Set Ratio, Crop, Padding, and Subtitles (optional).
-4. **Progress**: Monitor the progress panel for output logs and Download/Play buttons.
+## Choose clips
 
-## Run CLI (Optional)
+1. **Load a video.** Paste a YouTube URL and click **Analyze video**, or choose **Local video**. Use a browser-compatible file, preferably an H.264/AAC MP4 under 2 GiB. At export, the browser sends a copy to the local server. The app removes the temporary copy after processing.
+2. **Read the clip list.** Titles come from chapters or lines of dialogue. Studio fetches available YouTube captions after analysis, even when export captions are off. Click the pencil to rename a clip. Clear the field to restore the suggestion.
+3. **Adjust the cut.** Drag the green selection or either handle. Arrow keys move the focused handle by 0.1 seconds, or one second with Shift. Time fields accept decimal seconds, `MM:SS` and `HH:MM:SS`. Each clip must last at least one second.
+4. **Select the outputs.** Check the clips you want. Choose 9:16, 4:5, 1:1, 16:9 or **Original**. For fixed ratios, set the short edge to 720 or 1080 pixels. Enable **Normalize audio** to target −16 LUFS.
+
+### What the replay score means
+
+**100/100** marks the highest *Most Replayed* peak in this video. A score of 89 describes replay intensity relative to that peak. It does not measure audience share or predict virality.
+
+Studio selects peaks scoring at least 40/100, starting with the strongest. Suggestions do not overlap and last up to 60 seconds each. If none qualify, Studio uses the start of each chapter or opens a manual range. Click **Analyze video** again after changing **Heatmap settings**. The app exports edited ranges without adding more padding.
+
+### Follow speaker
+
+For 9:16, 4:5 and 1:1, Studio selects **Follow speaker · YuNet** by default when you load a YouTube or local video. Tracking runs **during export**. The YouTube player previews the source with whole-second boundaries. Static framing previews are available for local files and the demo.
+
+OpenCV YuNet uses face positions and mouth movement to estimate who is speaking. The crop moves with the subject and switches at camera cuts. Wide groups stay in frame over a blurred background. If no faces are detected, the app uses a center crop. When several people speak at once, check the result in Exports or choose a fixed layout.
+
+## Captions
+
+Enable **Auto captions** and select the spoken language. Auto mode tries matching creator captions, then the original YouTube speech recognition track. If neither is available, the app tries local Whisper.
+
+| Source | How to use it |
+| --- | --- |
+| YouTube | Choose **Review transcript** to read and correct the lines before export. |
+| Import SRT | Use UTF-8, up to 2 MB, with non-overlapping timestamps on the **source video** timeline. |
+| Whisper | Transcription runs on the CPU during export. The default `small` model downloads on first use. Enter names and terms to guide recognition. |
+
+The transcript editor shows times relative to **each clip**. Clear a row to remove its text, then choose **Apply changes**. Edits last for the current session and apply to the same source, language and time range.
+
+Choose **Highlight**, **White** or **Dark box**. If word timestamps are unavailable or an edit changes the word count, captions display by phrase. For a custom font, place TTF/OTF files in a subfolder such as `fonts/Brand` and enter the font name and folder.
+
+## Exports
+
+[Export history](http://127.0.0.1:5000/#exports) shows the 30 most recent web jobs. Click a thumbnail to play the finished MP4 inline or choose **Expand**. You can watch a completed clip while the next one renders.
+
+![Two exported clips with playable previews, source ranges and download buttons](images/exports-en.png)
+
+Files stay in `clips/<id>/` until you remove them.
+
+| File | Contents |
+| --- | --- |
+| `clip_1.mp4` | H.264 video, AAC audio when present and burned-in captions if enabled. |
+| `clip_1.srt` | Plain text and clip-relative timings. Editing the SRT leaves the rendered MP4 unchanged. |
+| `job.json` | Clip titles, status, caption sources and tracking statistics when available. Web exports only. |
+
+## CLI
+
+Export eight seconds of the demo, then try three YouTube suggestions. Replace the URL with the video you want to process.
 
 ```powershell
-python run.py --url "https://www.youtube.com/watch?v=VIDEO_ID" --crop default --subtitle y --whisper-model small --subtitle-font "Plus Jakarta Sans" --subtitle-fontsdir "fonts" --subtitle-location bottom --ratio 9:16
+.\venv\Scripts\python.exe run.py --file static/sample.mp4 --start 00:08 --end 00:16 --ratio 4:5 --crop fit --subtitle n
+.\venv\Scripts\python.exe run.py --url "https://youtu.be/YE7VzlLtp-4" --max-clips 3 --ratio 9:16 --crop speaker --subtitle y --language en
 ```
 
-### Key Arguments:
+For local input, supply `--start` and `--end`. CLI runs create their own folders under `clips/` and do not appear in web history.
 
-- `--crop`: `default` | `split_left` | `split_right`
-- `--ratio`: `9:16` | `1:1` | `16:9` | `original`
-- `--subtitle`: `y` | `n`
-- `--whisper-model`: `tiny` | `base` | `small` | `medium` | `large-v3`
-- `--subtitle-font`: Font name (e.g., Poppins)
-- `--subtitle-fontsdir`: Folder containing .ttf/.otf files (default: `fonts`)
-- `--subtitle-location`: `bottom` | `center`
-
-## Fonts
-
-- Place font files in the `fonts/` directory (e.g., `fonts/Poppins/Poppins-Regular.ttf`).
-- Set "Fonts dir" to `fonts` in the UI.
-- Select your font from the dropdown or use "Custom" and type the font family name (e.g., `Poppins`).
-
-## FFmpeg
-
-FFmpeg must be accessible via your system PATH. On Windows, the app also attempts to auto-detect FFmpeg if installed via WinGet.
-
-**Easiest way to install (Windows):**
-Open PowerShell as Administrator and run:
-
-```powershell
-winget install Gyan.FFmpeg
-```
-
-After installation, **RESTART** your terminal or VS Code for FFmpeg to be recognized.
-
-### Whisper Model Comparison
-
-| Model        | Size   | RAM     | Speed (60s) | Accuracy  | Best For                |
-| ------------ | ------ | ------- | ----------- | --------- | ----------------------- |
-| **tiny**     | 75 MB  | ~500 MB | ~5-7s       | Good      | Quick clips, low-end PC |
-| **base**     | 142 MB | ~700 MB | ~8-10s      | Better    | General purpose         |
-| **small**    | 466 MB | ~1.5 GB | ~15-20s     | Great     | Quality content         |
-| **medium**   | 1.5 GB | ~3 GB   | ~40-50s     | Excellent | Professional work       |
-| **large-v3** | 2.9 GB | ~6 GB   | ~90-120s    | Best      | Production quality      |
-
-> **Recommendation**: Use `tiny` for speed, `small` for a balance of quality and speed.
-
----
-
-## Output
-
-### Video Specifications
-
-- **Format**: MP4 (H.264 video + AAC audio)
-- **Resolution**: 720x1280 (9:16 vertical)
-- **Video Codec**: libx264, CRF 26, `ultrafast` preset
-- **Audio Codec**: AAC, 128 kbps
-- **Subtitles**: Burned-in (if enabled), white text with black outline
-
-### File Naming
-
-```
-clips/
-├── clip_1.mp4
-├── clip_2.mp4
-└── clip_3.mp4
-```
-
-Clips are numbered based on their engagement score (highest first).
-
----
-
-## Crop Mode Visualization
-
-### Mode 1: Default (Center Crop)
-
-```
-Original Video (16:9)         Output (9:16)
-┌─────────────────────┐       ┌──────┐
-│   [   CONTENT   ]   │  -->  │CONTENT│
-└─────────────────────┘       └──────┘
-       crop center             full height
-```
-
-### Mode 2: Split Left (Facecam Bottom-Left)
-
-```
-Original Video (16:9)                Output (9:16)
-┌─────────────────────────┐         ┌──────────┐
-│                         │         │  GAME    │ 960px
-│       GAME AREA         │   -->   │ CONTENT  │
-│  [👤]                   │         ├──────────┤
-└─────────────────────────┘         │ 👤 FACE  │ 350px
-    facecam bottom-left             └──────────┘
-```
-
-### Mode 3: Split Right (Facecam Bottom-Right)
-
-```
-Original Video (16:9)                Output (9:16)
-┌─────────────────────────┐         ┌──────────┐
-│                         │         │  GAME    │ 960px
-│       GAME AREA         │   -->   │ CONTENT  │
-│                   [👤]  │         ├──────────┤
-└─────────────────────────┘         │ 👤 FACE  │ 350px
-    facecam bottom-right            └──────────┘
-```
-
----
+| Goal | Options |
+| --- | --- |
+| Import captions | `--srt source.srt` |
+| Transcribe locally | `--subtitle y --subtitle-source whisper --whisper-model large-v3-turbo --vocabulary "Names, terms"` |
+| Style captions | `--subtitle-style highlight --subtitle-size medium --subtitle-location bottom` |
+| See all options | `.\venv\Scripts\python.exe run.py --help` |
+| Run the local tests with FFmpeg | `.\venv\Scripts\python.exe -m unittest -v` |
 
 ## Troubleshooting
 
-### FFmpeg not found
+| Symptom | What to try |
+| --- | --- |
+| FFmpeg or ffprobe missing | Stop the app, install both tools, then run `run.py --check` with the Python executable in `venv`. |
+| Section downloads stall | Choose **Full source once** if you have enough disk space. Choose **Selected sections only** to save bandwidth. |
+| YouTube fails to load | Update yt-dlp and check Node.js or Deno. If embedding is restricted, use the YouTube link below the player. For videos requiring sign-in, use a local copy you have permission to process. |
+| No speech detected | Check the audio and language, import an SRT or export without captions. |
 
-```bash
-# Windows: Download from https://ffmpeg.org/download.html
-# Add to PATH or place ffmpeg.exe in script directory
+Auto download mode tries one shared download when reported stream sizes fit within a combined 512 MiB. For videos longer than 15 minutes, it looks for at least 720p. If no suitable format is available, it requests individual sections through FFmpeg.
 
-# macOS:
-brew install ffmpeg
+## Credits and license
 
-# Linux:
-sudo apt install ffmpeg
-```
+This project started from [yt-heatmap-clipper](https://github.com/0xACAB666/yt-heatmap-clipper) and uses the [MIT license](LICENSE).
 
-### No high-engagement segments found
-
-- The video might not have "Most Replayed" data yet (requires sufficient views/engagement).
-- Try lowering the `MIN_SCORE` (e.g., from 0.40 to 0.30).
-- Verify the YouTube URL is correct.
-
-### Subtitle generation fails
-
-- Ensure an active internet connection for the initial model download.
-- Check available RAM (Whisper needs ~500MB-2GB depending on the model).
-- Try a smaller model: change `WHISPER_MODEL` from `small` to `tiny`.
-
-### Slow transcription
-
-- Use a smaller model (`tiny` instead of `small`).
-- Faster-Whisper is already 4-5x faster than standard Whisper.
-- Consider upgrading RAM or using the GPU version.
-
-### Video download fails
-
-- Check your internet connection.
-- Verify the YouTube URL is accessible.
-- Some videos might be region-locked or have age restrictions.
-- Try updating yt-dlp: `pip install -U yt-dlp`.
-
----
-
-## Tips & Best Practices
-
-### For Gaming Content
-
-- Use **Split Right** or **Split Left** mode to include the facecam.
-- Keep `PADDING = 10` for context before and after action.
-- Use `small` or `base` models for accurate gaming terminology.
-
-### For Tutorial/Vlog Content
-
-- Use **Default** center crop mode.
-- Increase `MAX_DURATION = 90` for longer explanations.
-- Enable subtitles with the `tiny` model for rapid processing.
-
-### For Fast-Paced Content
-
-- Reduce `PADDING = 5` to keep clips tight.
-- Increase `MIN_SCORE = 0.50` to capture only peak moments.
-- Use the `tiny` model to match the quick editing style.
-
-### Subtitle Customization
-
-Edit line ~368 in `run.py` to customize subtitle style:
-
-```python
-# Current style (white text, black outline):
-BorderStyle=1,Outline=3,Shadow=2,MarginV=30
-
-# Large text:
-FontSize=28,Outline=4
-
-# Position higher (avoid facecam):
-MarginV=400
-
-# Different color (yellow):
-PrimaryColour=&H00FFFF
-```
-
----
-
-## Contributing
-
-Contributions are welcome! Feel free to:
-
-- Report bugs
-- Suggest features
-- Submit pull requests
-- Improve documentation
-
----
-
-## License
-
-MIT License
-
----
-
-## Credits & Special Thanks
-
-- Special thanks to the original project (CLI version) which served as the foundation: https://github.com/0xACAB666/yt-heatmap-clipper
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp) - YouTube video downloader
-- [FFmpeg](https://ffmpeg.org/) - Video processing
-- [Faster-Whisper](https://github.com/guillaumekln/faster-whisper) - AI transcription
-- [OpenAI Whisper](https://github.com/openai/whisper) - Speech recognition model
-
----
-
-## Support
-
-If you find this tool useful, please ⭐ star this repository!
-
-For issues and questions, please open an issue on GitHub.
+- The tracking code in `autoframe/` adapts [AutoClip](https://github.com/zhouxiaoka/autoclip/tree/880128148ead635125f2a77a1ee71a899b8bd1d0/backend/services/studio/framing_parts). See the [AutoClip license](autoframe/LICENSE-AutoClip.txt) and [YuNet model license](autoframe/face_detection_yunet-LICENSE.txt).
+- [OpenMotion](https://github.com/nexu-io/openmotion) and [ffmpeg-skill](https://github.com/kajisho5/ffmpeg-skill) informed transcript editing, captions and media processing.
+- The app serves [Tabler icons](static/tabler-LICENSE.txt) and [fonts](fonts/) locally.
